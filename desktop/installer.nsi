@@ -92,6 +92,7 @@ Section "Uninstall"
  ; Delete only the files shipped by this installer. Keep user data in LocalAppData.
  Delete "$INSTDIR\Register-WorkLog.ps1"
  Delete "$INSTDIR\RegistrationShortcut.cs"
+ Delete "$INSTDIR\MorningStartup.ps1"
  Delete "$INSTDIR\WorkJournal.exe"
  Delete "$INSTDIR\WorkJournal.ico"
  Delete "$INSTDIR\Microsoft.Web.WebView2.Core.dll"

@@ -29,6 +29,7 @@ using System.Reflection;
 "@ | Set-Content -LiteralPath $versionInfo -Encoding utf8
 & $csc /nologo /target:winexe /platform:x64 /optimize+ "/out:$stage\WorkJournal.exe" "/win32manifest:$root\desktop\app.manifest" "/win32icon:$root\desktop\assets\app.ico" "/resource:$root\desktop\assets\app.ico,app.ico" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @winrtRefs "/reference:$stage\Microsoft.Web.WebView2.Core.dll" "/reference:$stage\Microsoft.Web.WebView2.WinForms.dll" $versionInfo "$root\desktop\Program.cs" "$root\desktop\WindowsNotifications.cs" "$root\desktop\RegistrationShortcut.cs"
 if($LASTEXITCODE -ne 0){throw 'Desktop compilation failed'}
+Copy-Item -LiteralPath (Join-Path $root 'desktop/MorningStartup.ps1') -Destination $stage -Force
 $node=(Get-Command node.exe).Source
 Copy-Item -LiteralPath $node -Destination (Join-Path $stage 'runtime/node.exe') -Force
 Copy-Item -LiteralPath (Join-Path $deps 'NODE-LICENSE') -Destination (Join-Path $stage 'runtime/LICENSE') -Force

@@ -106,6 +106,14 @@ function Clear-Sender {
     foreach ($path in @($ledger, ($ledger + '.tmp'))) { if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) } }
 }
 if ($Mode -eq 'Uninstall') {
+    $morningScript = Join-Path $InstallDir 'MorningStartup.ps1'
+    if (Test-Path -LiteralPath $morningScript) { & $morningScript -Executable $exe -Disable }
+    $runPath = 'Software\Microsoft\Windows\CurrentVersion\Run'
+    if ((Read-Value $runPath 'WorkLogMorning') -eq ('"{0}" --morning' -f $exe)) {
+        $runKey = $registry.OpenSubKey($runPath, $true)
+        try { $runKey.DeleteValue('WorkLogMorning', $false) } finally { $runKey.Dispose() }
+    }
+
     if ((Read-Value $identity 'WorkLogExecutable') -eq $exe) {
         Clear-Sender
         $registry.DeleteSubKeyTree($identity, $false)

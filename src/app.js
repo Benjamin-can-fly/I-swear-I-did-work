@@ -1,3 +1,4 @@
+import {installMorningSetting,showMorning,askAddress} from './components/morning.js';
 import {CaptureEditor} from './components/capture-editor.js';
 import {applyCapture} from './lib/capture.js';
 import {tr,localizeStatic} from './lib/i18n.js';
@@ -243,8 +244,13 @@ async function saveInline(kind,item,editing){
  if(kind==='record'){date=item.date;view='day';recordRange=null;}else{syncTaskRecord(next,item);if(item.status==='done'&&item.completedAt){date=localMinute(item.completedAt).slice(0,10);view='day';recordRange=null;}taskDate=item.due||localDate();taskView='day';taskRange=[taskDate,taskDate];taskFilter=['today','next'].includes(item.status)?'pending':item.status;}
  const before=structuredClone(data);await persist(next,undefined,undefined,undefined,kind==='task');void track('save');listTransition($(kind==='record'?'#records':'#tasks'));if(kind==='task')focusFollowingTask(before);
 }
+const completionPresses=new WeakMap();
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.toggleTask||b.dataset.completeTask){
+  if(e.detail>0){if(e.detail!==2)return;}
+  else{const previous=completionPresses.get(b),now=performance.now();if(previous===undefined||now-previous>700){completionPresses.set(b,now);return;}completionPresses.delete(b);}
+ }
  try{
   if(b.dataset.todayStat&&Object.hasOwn(statTitles,b.dataset.todayStat)){const kind=b.dataset.todayStat;switchPage(kind==='done'?'timeline':'tasks',kind,'#page-title');return;}
   if(b.hasAttribute('data-back-to-today-stat')){switchPage('today','',`[data-today-stat="${todayStatScope}"]`);return;}
@@ -253,7 +259,7 @@ document.addEventListener('click',async e=>{
   if(b.hasAttribute('data-batch-clear')){batchSelected.clear();render();return;}
   if(b.hasAttribute('data-batch-delete')){
    const change=deleteEntries(data,batchCollection,[...batchSelected]);if(!change)return;
-   await persist(change.data,tr('已删除所选，15 秒内可撤销'),async()=>{await persist(restoreDeleted(data,change.removed),tr('已恢复'));},()=>{batchSelected.clear();});return;
+   await persist(change.data,tr('已删除所选，5 秒内可撤销'),async()=>{await persist(restoreDeleted(data,change.removed),tr('已恢复'));},()=>{batchSelected.clear();});return;
   }
   if(b.dataset.showUrgency){taskUrgency=b.dataset.showUrgency;taskRange=null;taskFilter='pending';batchCollection='';batchSelected.clear();if(page!=='tasks')switchPage('tasks');else render();return;}
   if(b.hasAttribute('data-clear-urgency')){taskUrgency='';render();return;}
@@ -323,9 +329,9 @@ document.addEventListener('click',async e=>{
     try{const next=structuredClone(data);next.tasks.push({id:uid(),title:s.title,notes:'',due:s.due,dueTime:'',project:r.project,status:s.due&&s.due<=localDate()?'today':'next',priority:'normal',autoSyncRecord:false,recordId:r.id,createdAt:now(),startedAt:now(),completedAt:''});await persist(next,tr('已加入待办'),undefined,()=>waitForJelly(b));}finally{b.disabled=false;}
   }
   if(b.dataset.toggleTask){
-    const id=b.dataset.toggleTask,t=data.tasks.find(t=>t.id===id);await changeTaskStatus(id,t.status==='done'?'next':'done',b.closest('.task-row'));
+    const id=b.dataset.toggleTask,t=data.tasks.find(t=>t.id===id);await changeTaskStatus(id,t.status==='done'?'next':'done',b.closest('.task-row,.today-task'));
   }
-  if(b.dataset.completeTask)await changeTaskStatus(b.dataset.completeTask,'done',b.closest('.task-row'));
+  if(b.dataset.completeTask)await changeTaskStatus(b.dataset.completeTask,'done',b.closest('.task-row,.today-task'));
   if(b.id==='fill-example'){recordEditor.fill({content:tr('今天 14:00 与小王讨论社团招新。确定海报使用蓝白配色，我负责海报，小王申请场地。明天完成海报文案。')});recordEditor.draft();}
 
  }catch(err){notify(err.message);}
@@ -334,7 +340,7 @@ document.addEventListener('click',async e=>{
 async function removeEntry(collection,id){
  const change=deleteEntry(data,collection,id);if(!change)return;
  const linked=change.removed.records.length&&change.removed.tasks.length;
- await persist(change.data,linked?tr('已同步删除待办和记录，15 秒内可撤销'):tr('已删除，15 秒内可撤销'),async()=>{await persist(restoreDeleted(data,change.removed),tr('已恢复'));});
+ await persist(change.data,linked?tr('已同步删除待办和记录，5 秒内可撤销'):tr('已删除，5 秒内可撤销'),async()=>{await persist(restoreDeleted(data,change.removed),tr('已恢复'));});
 }
 async function changeTaskStatus(id,status,row){
  if(busy||batchCollection)return;
@@ -459,9 +465,11 @@ document.addEventListener('worklog-language-change',e=>{
  try{sessionStorage.setItem('worklog.return-page',page);sessionStorage.setItem('worklog.language-view',JSON.stringify({view,date,query,project,taskFilter,taskDate,taskView,taskRange,recordRange,historyDate,historyLayout,reportMode,reportUnit,reportTitle:reportMode?reportTitle:null,reportSelected:[...reportSelected],recordExpanded:!recordEditor.form.querySelector('.composer-fields').hidden,taskExpanded:!taskEditor.form.querySelector('.composer-fields').hidden}));}catch{}
 });
 if(languageView){recordEditor.expand(languageView.recordExpanded);taskEditor.expand(languageView.taskExpanded);}
-installAppearance();hydrateIcons();installMotion();installAutosize();$('#today-label').textContent=prettyDate(localDate());render();
+installAppearance();installMorningSetting();hydrateIcons();installMotion();installAutosize();$('#today-label').textContent=prettyDate(localDate());render();
 try{const loaded=await api('/api/data');data=loaded.data;revision=loaded.revision;ready=true;await refreshDaily();render();}catch(e){notify(e.message);$('#save-state').textContent=tr('数据读取失败，请刷新');}
 window.chrome?.webview?.postMessage({type:'app-ready'});
+window.workLogShowMorning=async()=>{if(ready){await askAddress();window.workJournalMorning=true;showMorning(data);}};
+if(ready){void askAddress().then(()=>showMorning(data));}
 try{usage=await api('/api/usage');if(!sessionStorage.getItem('journal-session')){await track('session');if(!usageError)sessionStorage.setItem('journal-session','1');}void track('today');}catch{usageError=tr('使用统计暂不可用。');}
 setInterval(()=>{void refreshDaily().catch(e=>notify(e.message));updateCountdowns(data.tasks);if(page==='dashboard')renderDashboardPanel();if(page==='timeline')renderHistory();$('#today-label').textContent=prettyDate(localDate());},15000);
 setInterval(()=>{void syncExternalData().catch(()=>{});},2000);

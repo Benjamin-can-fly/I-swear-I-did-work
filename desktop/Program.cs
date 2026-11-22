@@ -27,17 +27,24 @@ static class Program {
   for(int i=0;i+1<args.Length;i++)if(args[i]=="--port")Environment.SetEnvironmentVariable("WORKJOURNAL_PORT",args[i+1]);
   if(args.Length>0&&args[0]=="--check-runtime"){try{CoreWebView2Environment.GetAvailableBrowserVersionString();Environment.ExitCode=0;}catch{Environment.ExitCode=2;}return;}
   bool openToday=Array.IndexOf(args,"--open-today")>=0;
+  bool morning=Array.IndexOf(args,"--morning")>=0;
+  string morningStamp=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkJournal","morning-seen.txt");
+  if(morning&&!testing&&(DateTime.Now.Hour<5||DateTime.Now.Hour>=12||!DesktopUnlocked()||(File.Exists(morningStamp)&&File.ReadAllText(morningStamp)==DateTime.Today.ToString("yyyy-MM-dd"))))return;
   if(!testing)WindowsNotifications.InitializeIdentity();
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   Application.ThreadException+=(s,e)=>{string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkJournal");Directory.CreateDirectory(dir);File.WriteAllText(Path.Combine(dir,"startup-error.txt"),e.Exception.ToString());Application.Exit();};
   bool fresh;
   using(var mutex=new Mutex(true,testing?"Local\\WorkJournal-Test":"Local\\WorkJournal-Desktop",out fresh)){
-   if(!fresh){if(!testing)ActivateExisting(openToday);return;}
-   Application.Run(new JournalWindow(testing,openToday));
+   if(!fresh){if(!testing)ActivateExisting(openToday,morning);return;}
+   Application.Run(new JournalWindow(testing,openToday,morning));
   }
  }
+ [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags,bool inherit,uint access);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr handle,int index,System.Text.StringBuilder value,int length,out int needed);
+ [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+ internal static bool DesktopUnlocked(){var desktop=OpenInputDesktop(0,false,1);if(desktop==IntPtr.Zero)return false;try{int needed;var name=new System.Text.StringBuilder(256);return GetUserObjectInformation(desktop,2,name,512,out needed)&&name.ToString()=="Default";}finally{CloseDesktop(desktop);}}
  internal const int ActivateMessage=0x804D;
- static void ActivateExisting(bool openToday){
+ static void ActivateExisting(bool openToday,bool morning=false){
   using(var current=Process.GetCurrentProcess()){
    for(int attempt=0;attempt<30;attempt++){
     foreach(var match in Process.GetProcessesByName(current.ProcessName))using(match){
@@ -45,7 +52,7 @@ static class Program {
       if(match.Id==current.Id||match.SessionId!=current.SessionId||match.MainWindowHandle==IntPtr.Zero
        ||!String.Equals(match.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))continue;
       AllowSetForegroundWindow(match.Id);
-      if(PostMessage(match.MainWindowHandle,ActivateMessage,openToday?(IntPtr)1:IntPtr.Zero,IntPtr.Zero))return;
+      if(PostMessage(match.MainWindowHandle,ActivateMessage,morning?(IntPtr)2:openToday?(IntPtr)1:IntPtr.Zero,IntPtr.Zero))return;
      }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
     }
     Thread.Sleep(75);
@@ -75,6 +82,10 @@ class JournalWindow:Form {
  [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
  [StructLayout(LayoutKind.Sequential)] struct WindowRect{public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")] static extern IntPtr RegisterPowerSettingNotification(IntPtr handle,ref Guid setting,int flags);
+ [DllImport("user32.dll")] static extern bool UnregisterPowerSettingNotification(IntPtr handle);
+ IntPtr powerRegistration;
+ bool morningMode;
  bool pendingToday,appReady,closeAfterReminders;int pendingReminderSyncs;
  readonly SemaphoreSlim reminderSync=new SemaphoreSlim(1,1);
  WebView2 web;Process server;CoreWebView2Environment environment;
@@ -170,13 +181,15 @@ class JournalWindow:Form {
  }
  string NativeText(string zh,string en){return english?en:zh;}
  void Mark(string phase){startup[phase]=Program.LaunchClock.ElapsedMilliseconds;}
- public JournalWindow(bool test,bool openToday=false){
+ public JournalWindow(bool test,bool openToday=false,bool morning=false){
+  morningMode=morning;
   testing=test;pendingToday=openToday;dataDir=Environment.GetEnvironmentVariable("WORKJOURNAL_DATA_DIR")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkJournal","data");
   int port; if(!Int32.TryParse(Environment.GetEnvironmentVariable("WORKJOURNAL_PORT"),out port))port=43171;
   origin="http://127.0.0.1:"+port;
   Text="Work Log";using(var stream=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))using(var asset=new Icon(stream)){Icon=(Icon)asset.Clone();}StartPosition=FormStartPosition.Manual;
   FormBorderStyle=FormBorderStyle.None;Padding=new Padding(0);MaximizedBounds=Screen.FromControl(this).WorkingArea;AutoScaleMode=AutoScaleMode.None;float scale=GetDpiForSystem()/96f;var area=Screen.PrimaryScreen.WorkingArea;
   Size=new Size(Math.Min((int)(1280*scale),(int)(area.Width*.94)),Math.Min((int)(850*scale),(int)(area.Height*.94)));
+  if(morning)Size=new Size(Math.Min((int)(580*scale),(int)(area.Width*.9)),Math.Min((int)(700*scale),(int)(area.Height*.9)));
   MinimumSize=new Size((int)(380*scale),(int)(440*scale));BackColor=Color.FromArgb(248,250,248);
   try{darkMode=File.ReadAllText(Path.Combine(AppearancePath,"mode.txt")).Trim()=="dark";english=File.ReadAllText(Path.Combine(AppearancePath,"language.txt")).Trim()=="en";}catch{}
   try{string savedColor=File.ReadAllText(Path.Combine(AppearancePath,"color.txt")).Trim();if(System.Text.RegularExpressions.Regex.IsMatch(savedColor,"^#[0-9a-fA-F]{6}$"))accentColor=ColorTranslator.FromHtml(savedColor);}catch{}
@@ -190,11 +203,27 @@ class JournalWindow:Form {
   if(File.Exists(shellIconPath))ApplyWindowIcon(shellIconPath);
   loading.Paint+=(s,e)=>{if(!startup.ContainsKey("first-frame"))startup["first-frame"]=(long)(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;float dpi=e.Graphics.DpiX/96f;float y=loading.Height/2f+66*dpi;using(var font=new Font("Segoe UI",10))using(var brush=new SolidBrush(LaunchMuted))using(var format=new StringFormat{Alignment=StringAlignment.Center})e.Graphics.DrawString(launchPhase,font,brush,new RectangleF(0,y,loading.Width,30*dpi),format);float width=150*dpi,x=(loading.Width-width)/2;using(var track=new SolidBrush(LaunchTrack))using(var ink=new SolidBrush(LaunchAccent)){e.Graphics.FillRectangle(track,x,y+34*dpi,width,3*dpi);float step=(float)((1-Math.Cos(Program.LaunchClock.Elapsed.TotalSeconds*Math.PI/1.2))/2);e.Graphics.FillRectangle(ink,x+step*(width-35*dpi),y+34*dpi,35*dpi,3*dpi);}};
   launchTimer.Tick+=(s,e)=>{float dpi=GetDpiForWindow(Handle)/96f;loading.Invalidate(new Rectangle(0,(int)(loading.Height/2f+64*dpi),loading.Width,(int)(76*dpi)));};launchTimer.Start();loading.Resize+=(s,e)=>loading.Invalidate();Controls.Add(loading);loading.BringToFront();
-  FormClosed+=(s,e)=>{closing=true;launchTimer.Dispose();if(web!=null)web.Dispose();launchImage.Dispose();if(smallWindowIcon!=null)smallWindowIcon.Dispose();if(largeWindowIcon!=null)largeWindowIcon.Dispose();if(server!=null){try{if(!server.HasExited)server.Kill();}catch{}server.Dispose();}};
+  if(!testing)Microsoft.Win32.SystemEvents.SessionSwitch+=OnSessionSwitch;
+  FormClosed+=(s,e)=>{closing=true;if(powerRegistration!=IntPtr.Zero)UnregisterPowerSettingNotification(powerRegistration);Microsoft.Win32.SystemEvents.SessionSwitch-=OnSessionSwitch;launchTimer.Dispose();if(web!=null)web.Dispose();launchImage.Dispose();if(smallWindowIcon!=null)smallWindowIcon.Dispose();if(largeWindowIcon!=null)largeWindowIcon.Dispose();if(server!=null){try{if(!server.HasExited)server.Kill();}catch{}server.Dispose();}};
  }
+ void ShowMorningIfDue(){
+  if(testing||!appReady||DateTime.Now.Hour<5||DateTime.Now.Hour>=12||!Program.DesktopUnlocked())return;
+  using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))if(key==null||key.GetValue("WorkLogMorning")==null)return;
+  string stamp=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkJournal","morning-seen.txt");
+  if(File.Exists(stamp)&&File.ReadAllText(stamp)==DateTime.Today.ToString("yyyy-MM-dd"))return;
+  if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+  Activate();web.CoreWebView2.ExecuteScriptAsync("window.workLogShowMorning?.()");
+ }
+ void RegisterMorning(bool enabled){
+  string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MorningStartup.ps1");
+  if(!File.Exists(script))return;
+  var start=new ProcessStartInfo("powershell.exe","-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \""+script+"\" -Executable \""+Application.ExecutablePath+"\""+(enabled?"":" -Disable"));
+  start.UseShellExecute=false;start.CreateNoWindow=true;Process.Start(start);
+ }
+ void OnSessionSwitch(object sender,Microsoft.Win32.SessionSwitchEventArgs e){if(e.Reason==Microsoft.Win32.SessionSwitchReason.SessionUnlock&&!closing&&IsHandleCreated)BeginInvoke(new Action(ShowMorningIfDue));}
  void CenterOnActiveScreen(bool initial){
   var area=Screen.FromPoint(Cursor.Position).WorkingArea;MaximizedBounds=area;
-  if(initial){Location=area.Location;float scale=GetDpiForWindow(Handle)/96f;MinimumSize=new Size((int)(380*scale),(int)(440*scale));Size=new Size(Math.Min((int)(1280*scale),(int)(area.Width*.94)),Math.Min((int)(850*scale),(int)(area.Height*.94)));}
+  if(initial){Location=area.Location;float scale=GetDpiForWindow(Handle)/96f;MinimumSize=new Size((int)(380*scale),(int)(440*scale));Size=new Size(Math.Min((int)((morningMode?580:1280)*scale),(int)(area.Width*.94)),Math.Min((int)((morningMode?700:850)*scale),(int)(area.Height*.94)));}
   Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
   Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
  }
@@ -207,14 +236,14 @@ class JournalWindow:Form {
    e.Cancel=true;closeAfterReminders=true;Hide();
   }
  }
- protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);ApplyTaskbarIcon();try{int caption=ColorTranslator.ToWin32(BackColor),text=ColorTranslator.ToWin32(LaunchInk),corner=2;DwmSetWindowAttribute(Handle,35,ref caption,4);DwmSetWindowAttribute(Handle,36,ref text,4);DwmSetWindowAttribute(Handle,33,ref corner,4);}catch{}}
+ protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);if(!testing){var setting=new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");powerRegistration=RegisterPowerSettingNotification(Handle,ref setting,0);}ApplyTaskbarIcon();try{int caption=ColorTranslator.ToWin32(BackColor),text=ColorTranslator.ToWin32(LaunchInk),corner=2;DwmSetWindowAttribute(Handle,35,ref caption,4);DwmSetWindowAttribute(Handle,36,ref text,4);DwmSetWindowAttribute(Handle,33,ref corner,4);}catch{}}
  void OpenPendingToday(){
   if(!pendingToday||!appReady||closing||web==null||web.CoreWebView2==null)return;
   pendingToday=false;
   // Use the app's own navigation; a reminder click must not reload a draft.
-  web.CoreWebView2.ExecuteScriptAsync("document.querySelector('nav [data-page=today]')?.click()");
+  web.CoreWebView2.ExecuteScriptAsync("document.querySelector('[data-morning-open]')?.click();document.querySelector('nav [data-page=today]')?.click()");
  }
- protected override void WndProc(ref Message m){if(m.Msg==Program.ActivateMessage){if(m.WParam==(IntPtr)1)pendingToday=true;if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(WindowState==FormWindowState.Normal)CenterOnActiveScreen(false);Activate();OpenPendingToday();m.Result=IntPtr.Zero;return;}if(m.Msg==0x02E0){var r=(WindowRect)Marshal.PtrToStructure(m.LParam,typeof(WindowRect));float scale=(m.WParam.ToInt64()&0xffff)/96f;MinimumSize=new Size((int)(380*scale),(int)(440*scale));Bounds=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom);m.Result=IntPtr.Zero;return;}
+ protected override void WndProc(ref Message m){if(m.Msg==0x218&&m.WParam==(IntPtr)0x8013&&m.LParam!=IntPtr.Zero){var setting=(Guid)Marshal.PtrToStructure(m.LParam,typeof(Guid));if(setting==new Guid("6fe69556-704a-47a0-8f24-c28d936fda47")&&Marshal.ReadInt32(m.LParam,20)==1)BeginInvoke(new Action(ShowMorningIfDue));}if(m.Msg==Program.ActivateMessage){if(m.WParam==(IntPtr)2){ShowMorningIfDue();m.Result=IntPtr.Zero;return;}if(m.WParam==(IntPtr)1)pendingToday=true;if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;if(WindowState==FormWindowState.Normal)CenterOnActiveScreen(false);Activate();OpenPendingToday();m.Result=IntPtr.Zero;return;}if(m.Msg==0x02E0){var r=(WindowRect)Marshal.PtrToStructure(m.LParam,typeof(WindowRect));float scale=(m.WParam.ToInt64()&0xffff)/96f;MinimumSize=new Size((int)(380*scale),(int)(440*scale));Bounds=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom);m.Result=IntPtr.Zero;return;}
   if(m.Msg==0x84&&WindowState==FormWindowState.Normal){long pos=m.LParam.ToInt64();var p=PointToClient(new Point((short)(pos&0xffff),(short)((pos>>16)&0xffff)));int edge=6;bool left=p.X<edge,right=p.X>ClientSize.Width-edge,top=p.Y<edge,bottom=p.Y>ClientSize.Height-edge;int hit=top?(left?13:right?14:12):bottom?(left?16:right?17:15):left?10:right?11:0;if(hit!=0){m.Result=(IntPtr)hit;return;}}
   base.WndProc(ref m);}
  async Task<string> ReadStatus(int timeout){
@@ -267,6 +296,15 @@ class JournalWindow:Form {
     try{var message=json.Deserialize<System.Collections.Generic.Dictionary<string,object>>(e.WebMessageAsJson);
      if(message.ContainsKey("type")&&(string)message["type"]=="export-report")await ExportPdf((string)message["html"],(string)message["title"]);
      if(message.ContainsKey("type")&&(string)message["type"]=="app-ready"){loading.Hide();launchTimer.Stop();web.Visible=true;web.BringToFront();if(!testing)web.Focus();appReady=true;OpenPendingToday();Mark("interactive");}
+     if(message.ContainsKey("type")&&(string)message["type"]=="morning-setting"){
+      using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")){
+       if((bool)message["enabled"])key.SetValue("WorkLogMorning","\""+Application.ExecutablePath+"\" --morning");
+       else key.DeleteValue("WorkLogMorning",false);
+      }
+     }
+     if(message.ContainsKey("type")&&(string)message["type"]=="morning-setting")RegisterMorning((bool)message["enabled"]);
+     if(message.ContainsKey("type")&&(string)message["type"]=="morning-seen"&&!testing){string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkJournal");Directory.CreateDirectory(folder);File.WriteAllText(Path.Combine(folder,"morning-seen.txt"),DateTime.Today.ToString("yyyy-MM-dd"));}
+     if(message.ContainsKey("type")&&(string)message["type"]=="morning-open"&&morningMode){morningMode=false;float scale=GetDpiForWindow(Handle)/96f;var area=Screen.FromControl(this).WorkingArea;Size=new Size(Math.Min((int)(1280*scale),(int)(area.Width*.94)),Math.Min((int)(850*scale),(int)(area.Height*.94)));CenterOnActiveScreen(false);}
      if(message.ContainsKey("type")&&(string)message["type"]=="set-preferences")SetPreferences((string)message["mode"],(string)message["language"]);
      if(message.ContainsKey("type")&&(string)message["type"]=="plan-reminder"){
       string text=(string)message["message"];
@@ -282,7 +320,8 @@ class JournalWindow:Form {
      }
     }catch(Exception ex){ReportResult(false,ex.Message);}
    };
-   await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.workJournalDesktop=true;window.workJournalPlatform='windows';window.workJournalScheduledReminders=true;");
+   bool morningEnabled=false;using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))morningEnabled=key!=null&&key.GetValue("WorkLogMorning")!=null;
+   await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.workJournalDesktop=true;window.workJournalPlatform='windows';window.workJournalScheduledReminders=true;window.workJournalMorning="+(morningMode?"true":"false")+";window.workJournalMorningWindow="+(morningMode?"true":"false")+";window.workJournalMorningEnabled="+(morningEnabled?"true":"false")+";");
    web.CoreWebView2.Navigate(origin);
    if(testing)await Smoke();
   }catch(WebView2RuntimeNotFoundException){

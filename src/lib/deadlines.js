@@ -90,3 +90,9 @@ export function updateCountdowns(tasks) {
     el.querySelector('strong').textContent = state.text;
   });
 }
+
+// A date-only or weekly quota still has a deadline, even without a clock time.
+export function taskDeadlineLabel(task){
+ const date=task.due||(task.routineId&&(task.routineEnd||task.routineDate));
+ return date?`${tr('截止日期')} · ${date}${task.dueTime?' '+task.dueTime:''}`:'';
+}

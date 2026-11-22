@@ -289,6 +289,7 @@ export class CaptureEditor{
    throw Error(tr('请先选择这条内容的去向'));
   }
   const selected=this.rows.filter(r=>r.kind!=='skip');
+  if(!selected.length)throw Error(tr('还没有可保存的事项，原文已保留，请补充内容或重新整理'));
   const v=this.editor.values();
   if(!this.active&&this.editor.kind==='task'&&this.editor.timingApplied&&selected.some(r=>r.kind==='task')&&(!v.due||!v.dueTime)){
    this.editor.expand(true);requestAnimationFrame(()=>this.editor.deadlineControls?.focusMissing());throw Error(tr('补上日期和时间，或取消勾选截止日期'));

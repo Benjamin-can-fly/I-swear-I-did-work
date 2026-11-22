@@ -1,5 +1,25 @@
 // Interface copy only. Interpolated user content is never translated.
 export const en=Object.fromEntries(`
+今天记下的|Captured today
+1 小时内截止|Due within an hour
+早间速览|Morning brief
+双击或连按两次空格完成|Double-click or press Space twice to complete
+未定时刻|Time not set
+您的称呼|How to address you
+该怎么称呼您？|How shall I address you?
+名字、昵称，或者沿用一点老派礼节。|A name, a nickname, or a little old-fashioned courtesy.
+填写名字或昵称|Your name or nickname
+就这么称呼我|That will do nicely
+暂时不填|Perhaps later
+早上好。今天的安排已备好，世界暂时可以等一等。|good morning. Your day is in order. The rest of the world may require a moment.
+每天 05:00–12:00，首次登录或唤醒解锁时显示。每天一次。|Once a day, on your first sign-in or unlock between 5 am and noon.
+上午开机时，看看今天要做什么。每天只出现一次。|Your day at a glance when you sign in before noon. Once a day.
+开机显示今日事项|Show my morning brief at sign-in
+先看一眼，再慢慢来。|A quick look before you get going.
+今天暂时没有安排，留点空也不错。|Nothing on the list today. A little breathing room.
+稍后再看|Not now
+打开今日|Open Today
+还没有可保存的事项，原文已保留，请补充内容或重新整理|Nothing to save yet. Your text is still here; add a detail or try again.
 配置在线模型|Connect an online model
 密钥仅保存在本机；输入正文将发送给选定的服务商。|Your key stays on this computer. Your notes are sent to the selected provider.
 服务商|Provider
@@ -77,7 +97,7 @@ Gemini（海外）|Gemini (international)
 删除待办会一并删除它同步的工作记录；每日计划设置保留。|Deleting a task also removes its synced journal entry. Plan settings stay in place.
 只删除所选记录，不删除来源待办。|Only the selected entries are deleted. Their source tasks stay in place.
 清除截止筛选|Show all deadlines
-已删除所选，15 秒内可撤销|Selected items deleted. Undo is available for 15 seconds.
+已删除所选，5 秒内可撤销|Selected items deleted. Undo is available for 5 seconds.
 执行日|Active days
 周一至周日|Every day
 周一至周五|Monday–Friday
@@ -355,11 +375,11 @@ Work Log 首页|Work Log home
 工作记录内容|Journal entry
 已保存|Saved
 已保存到本机|Saved on this device
-已删除，15 秒内可撤销|Deleted. Undo is available for 15 seconds.
+已删除，5 秒内可撤销|Deleted. Undo is available for 5 seconds.
 已办|Done
 已办与待办按日期排列|Done and still to do, in date order
 已加入待办|Added to tasks
-已同步删除待办和记录，15 秒内可撤销|Task and linked entry deleted. Undo is available for 15 seconds.
+已同步删除待办和记录，5 秒内可撤销|Task and linked entry deleted. Undo is available for 5 seconds.
 已填耗时|Time logged
 已安排到今天|Moved to today
 已完成|Done

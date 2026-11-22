@@ -48,7 +48,7 @@ test('caps future schedules separately from today’s catch-up, includes overnig
 
 test('one-off reminders require opt-in and an exact pending time; prefer deadline, fall back to scheduled time, update and cancel',()=>{
  const day='2026-11-04',now=date(day,'12:00'),t={id:'one',title:'提交报告',status:'today',remind:true,due:day,dueTime:'14:30',scheduledDate:day,scheduledTime:'09:00'};
- const build=(patch={})=>planReminderQueue({tasks:[{...t,...patch}]},now);
+ const build=(patch={})=>planReminderQueue({tasks:[{...t,...patch}]},now).filter(i=>i.id==='one');
  assert.deepEqual(build(),[{id:'one',title:'提交报告',time:'14:30',at:iso(day,'14:30'),scheduledAt:iso(day,'14:30')}]);
  assert.equal(build({dueTime:'',leadMinutes:20})[0].at,iso(day,'08:40'));
  assert.equal(build({due:'2026-11-05',dueTime:'00:15',leadMinutes:30})[0].at,iso(day,'23:45'));
@@ -68,4 +68,17 @@ test('replaces schedules on change, refills after firing, retries failures or lo
  sync.update(fresh(),new Date(+now+70000));assert.equal(posted.length,5,'retry an unacknowledged clear');
  assert.equal(hasScheduledReminders({workJournalPlatform:'windows',chrome:{webview:{postMessage(){}}}}),false);
  assert.equal(hasScheduledReminders({workJournalPlatform:'windows',workJournalScheduledReminders:true,chrome:{webview:{postMessage(){}}}}),true);
+});
+
+test('automatic hour-before deadlines are cancelled, rescheduled, deduplicated; date-only deadlines use the existing end-of-day boundary',()=>{
+ const now=date('2026-11-23','08:00'),task={id:'deadline',title:'写作文',status:'next',due:'2026-11-23',dueTime:'10:00'};
+ const build=(patch={},at=now,seen=new Set())=>planReminderQueue({tasks:[{...task,...patch}]},at,seen);
+ assert.equal(new Date(build({dueTime:''})[0].at).getHours(),22);
+ const alarm=build()[0];assert.equal(build().length,1);assert.equal(alarm.at,iso('2026-11-23','09:00'));
+ assert.equal(build({dueTime:'11:00'})[0].at,iso('2026-11-23','10:00'));
+ assert.notEqual(build({dueTime:'11:00'})[0].id,alarm.id);
+ for(const patch of [{status:'done'},{status:'paused'},{due:''}])assert.deepEqual(build(patch),[]);
+ assert.deepEqual(build({},date('2026-11-23','10:01')),[]);
+ assert.deepEqual(build({},date('2026-11-23','09:15'),new Set([alarm.id])),[]);
+ assert.equal(build({},date('2026-11-23','09:15')).length,1);
 });

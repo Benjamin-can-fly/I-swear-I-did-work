@@ -63,10 +63,10 @@ test('waiting tasks stay out of today actionable counts and OS reminders until t
  const data=fixture();let groups=todayTasks(data.tasks,day,at);
  assert.deepEqual(groups.ordinary.map(t=>t.id),['作文']);assert.deepEqual(groups.waiting.map(t=>t.id),['检查','提交']);
  assert.deepEqual(todayStatLists(data,day).pending.map(t=>t.id),['作文']);
- const now=new Date(day+'T09:00:00');assert.deepEqual(planReminderQueue(data,now).map(t=>t.id),['作文']);
+ const now=new Date(day+'T09:00:00');assert.deepEqual(planReminderQueue(data,now).filter(t=>!t.id.includes(':deadline-hour:')).map(t=>t.id),['作文']);
  data.tasks[0]=setTaskStatus(data.tasks[0],'done',at);
- assert.deepEqual(todayStatLists(data,day).pending.map(t=>t.id),['检查']);assert.deepEqual(planReminderQueue(data,now).map(t=>t.id),['检查']);
- data.tasks[0]=setTaskStatus(data.tasks[0],'next');assert.deepEqual(planReminderQueue(data,now).map(t=>t.id),['作文']);
+ assert.deepEqual(todayStatLists(data,day).pending.map(t=>t.id),['检查']);assert.deepEqual(planReminderQueue(data,now).filter(t=>!t.id.includes(':deadline-hour:')).map(t=>t.id),['检查']);
+ data.tasks[0]=setTaskStatus(data.tasks[0],'next');assert.deepEqual(planReminderQueue(data,now).filter(t=>!t.id.includes(':deadline-hour:')).map(t=>t.id),['作文']);
  data.tasks[1].status='paused';assert.deepEqual(todayStatLists(data,day).paused.map(t=>t.id),['检查']);
 });
 

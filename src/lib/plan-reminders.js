@@ -1,5 +1,7 @@
 import {addDays,localDate,rangeFor,validDate} from './dates.js';
 import {planOccurrences,repeatFrequency,routineAllowedOn,routinePeriod} from './daily.js';
+import {deadlineValue} from './deadlines.js';
+import {tr} from './i18n.js';
 import {dependencyIndex,isTaskBlocked} from './task-dependencies.js';
 
 const horizonDays=30,capacity=64,dayMs=86400000;
@@ -32,6 +34,14 @@ export function planReminderQueue(data,now=new Date(),previouslyReminded=new Set
  for(const t of data.tasks){
   actualIds.add(t.id);
   if(isTaskBlocked(t,dependencies))continue;
+  // A date-only deadline follows the same end-of-day boundary as the countdown.
+  const plan=t.routineId?(data.routines||[]).find(p=>p.id===t.routineId):null;
+  const deadlineDate=t.due||(t.routineId&&(t.routineEnd||t.routineDate));
+  const automaticEligible=!t.routineId||plan?.active;
+  if(automaticEligible&&['next','today'].includes(t.status)&&validDate(deadlineDate)&&!(t.scheduleOnly&&t.scheduling==='times'&&!t.due)){
+   const deadline=new Date(deadlineValue(t));
+   if(deadline.getTime()>ms)include({id:t.id+':deadline-hour:'+deadline.getTime(),title:tr('1 小时内截止')+' · '+t.title,status:t.status,remind:true,routineDate:deadlineDate,scheduledTime:t.dueTime||'23:59',scheduledAt:deadline.toISOString(),visibleFrom:new Date(deadline.getTime()-3600000).toISOString()});
+  }
   if(t.routineId){const p=plans.get(t.routineId);if(p)include(t,p);continue;}
   if(t.remind!==true||!['next','today'].includes(t.status))continue;
   const deadline=hasReminderTime(t.due,t.dueTime),day=deadline?t.due:t.scheduledDate,time=deadline?t.dueTime:t.scheduledTime;

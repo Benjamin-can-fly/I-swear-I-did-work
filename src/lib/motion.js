@@ -134,12 +134,15 @@ export function beginProcessing(button,label){
 }
 export async function taskCompletion(row,done){
  if(!row||reduced())return;
- const button=row.querySelector('.task-check');button.disabled=true;row.classList.toggle('finishing',done);
- if(done){button.innerHTML=taskCheck;button.setAttribute('aria-pressed','true');await finished(play(button.querySelector('path'),[{strokeDasharray:'28',strokeDashoffset:'28'},{strokeDasharray:'28',strokeDashoffset:'0'}],240));}
- else await finished(play(button,[{opacity:1},{opacity:.25}],160));
- await finished(play(row,[{height:row.getBoundingClientRect().height+'px',minHeight:0,opacity:1,paddingTop:'25px',paddingBottom:'25px'},{height:'0px',minHeight:0,paddingTop:0,paddingBottom:0,opacity:0}],230));
+ const button=row.querySelector('.task-check');if(!button)return;
+ button.disabled=true;row.classList.toggle('finishing',done);
+ if(done){button.innerHTML=taskCheck;button.setAttribute('aria-pressed','true');await finished(play(button.querySelector('path'),[{strokeDasharray:'28',strokeDashoffset:'28'},{strokeDasharray:'28',strokeDashoffset:'0'}],120));}
+ // Fade at the original height, then collapse without changing the starting padding.
+ await finished(play(row,[{opacity:1},{opacity:0}],120,{fill:'forwards'}));
+ const style=getComputedStyle(row),height=row.getBoundingClientRect().height;
+ row.style.overflow='hidden';row.style.boxSizing='border-box';row.style.opacity='0';
+ await finished(play(row,[{height:height+'px',minHeight:0,paddingTop:style.paddingTop,paddingBottom:style.paddingBottom,marginTop:style.marginTop,marginBottom:style.marginBottom,borderTopWidth:style.borderTopWidth,borderBottomWidth:style.borderBottomWidth},{height:'0px',minHeight:0,paddingTop:0,paddingBottom:0,marginTop:0,marginBottom:0,borderTopWidth:0,borderBottomWidth:0}],180,{fill:'forwards'}));
 }
-
 
 export async function newTaskFeedback(button){
  button.dataset.lastMotion='new-today';
