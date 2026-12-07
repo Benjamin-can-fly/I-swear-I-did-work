@@ -18,10 +18,10 @@
 .deadline-rates>div{display:flex;flex-direction:column;gap:7px;color:var(--tone-819374,#819374);font-size:11px}.deadline-rates strong{font-size:27px;font-weight:500;color:var(--tone-536f49,#536f49)}.deadline-rates strong small{font-size:11px}.deadline-rates small{color:var(--tone-93a189,#93a189)}
 .assemble-icon{display:inline-grid;grid-template-columns:repeat(2,5px);grid-template-rows:repeat(2,5px);gap:3px;width:13px;height:13px;flex:none;transform:rotate(-8deg)}
 .assemble-icon i{display:block;background:currentColor;border-radius:2px}.assemble-icon i:nth-child(2){opacity:.65}.assemble-icon i:nth-child(3){opacity:.8}
-.primary:hover .assemble-icon{animation:icon-curious .55s ease-in-out}
-@keyframes icon-curious{0%{transform:rotate(-8deg)}65%{transform:rotate(98deg) scale(1.13)}100%{transform:rotate(82deg) scale(1)}}
+.primary:hover .assemble-icon{animation:icon-curious .16s ease-out}
+@keyframes icon-curious{0%,100%{transform:rotate(-8deg)}35%{transform:rotate(-3deg)}}
 .icon-button[data-close]:hover,.icon-button[data-report-close]:hover{animation:close-wiggle .18s ease-out}
-@keyframes close-wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-9deg)}58%{transform:rotate(6deg)}80%{transform:rotate(-2deg)}}
+@keyframes close-wiggle{0%,100%{transform:rotate(0)}35%{transform:rotate(-4deg)}}
 @media(max-width:1000px){.task-column-head,.task-row{grid-template-columns:80px minmax(0,1fr) minmax(140px,.9fr) 24px;gap:12px}.task-timeline:before{left:68px}.timeline-node{left:64px}.task-row+.task-row:after{left:92px}.task-timing{padding-left:14px}}
 @media(max-width:700px){.composer>textarea,#raw-input{height:54px;min-height:54px}.task-column-head,.task-row{grid-template-columns:57px minmax(0,1fr) minmax(0,1fr);gap:10px}.task-timeline:before{left:48px}.timeline-node{left:44px}.task-date{padding-right:13px}.task-date span{font-size:9px}.task-date strong{font-size:13px}.task-row+.task-row:after{left:67px}.task-timing{padding-left:10px}.task-timing dl{font-size:9px;gap:10px}.task-timing dl>div{gap:3px;flex-direction:column}.task-timing .task-countdown{gap:4px;margin-top:10px;flex-direction:column}.task-timing .task-countdown strong{font-size:11px}.task-timing .task-countdown small{font-size:9px}.task-main{gap:6px}.task-check{width:15px;height:15px}.deadline-rates{gap:12px}.deadline-rates strong{font-size:23px}.deadline-stats .card-heading{align-items:flex-start;flex-direction:column;gap:8px}}
 @media(max-height:680px){.composer>textarea,#raw-input{height:46px;min-height:46px}}

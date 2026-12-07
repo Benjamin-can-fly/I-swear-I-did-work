@@ -7,7 +7,7 @@ import {propose} from '../src/lib/capture.js';
 import {captureOnline,captureProxy} from './capture-network.js';
 import {capturePrompt,captureContext,structuredCapture} from './capture-structured.js';
 const providers={siliconflow:{engine:'Qwen3-8B · SiliconFlow',model:'Qwen/Qwen3-8B',url:'https://api.siliconflow.cn/v1/chat/completions',env:'SILICONFLOW_API_KEY'},gemini:{engine:'Gemini 2.5 Flash',model:'gemini-2.5-flash',url:'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',env:'GEMINI_API_KEY'}};
-const configFile=path.join(process.platform==='win32'?process.env.LOCALAPPDATA||os.homedir():path.join(os.homedir(),'Library','Application Support'),'WorkJournal','capture-provider.json');
+const configFile=process.env.WORKLOG_CAPTURE_CONFIG||path.join(process.platform==='win32'?process.env.LOCALAPPDATA||os.homedir():path.join(os.homedir(),'Library','Application Support'),'WorkJournal','capture-provider.json');
 const fail=(code,message,status=503)=>Object.assign(new Error(message),{code,status});
 async function configuration(){
  let saved;try{saved=JSON.parse(await readFile(configFile,'utf8'));}catch{}
@@ -45,7 +45,7 @@ async function generate(config,body,signal){
 export async function parseCapture(input,signal){
  if(!input||typeof input.text!=='string'||!input.text.trim()||input.text.length>3000||!validDate(input.day))throw fail('INVALID_CAPTURE','请填写不超过 3000 字的内容和有效日期',400);
  const raw=input.text.trim();if(!await captureOnline())return {rows:propose(raw,[],input.day),engine:'rules',mode:'manual',reason:'offline',timingMs:0};
- const config=await configuration();if(!config.apiKey)throw fail('MODEL_KEY_REQUIRED','请先配置所选模型服务的 API 密钥');
+ const config=await configuration();if(!config.apiKey)return {rows:propose(raw,[],input.day),engine:'rules',mode:'manual',reason:'missing-key',timingMs:0};
  const start=performance.now(),system=capturePrompt+'\n'+captureContext(input.day),domestic=config.provider==='siliconflow';
  const body=domestic?{model:config.model,messages:[{role:'system',content:system},{role:'user',content:raw}],enable_thinking:false,response_format:{type:'json_object'},temperature:0,max_tokens:2048}:{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:raw}]}],generationConfig:{temperature:0,responseMimeType:'application/json',maxOutputTokens:2048,thinkingConfig:{thinkingBudget:0}}};
  const response=await generate(config,body,signal),candidate=domestic?response.choices?.[0]:response.candidates?.[0];if(candidate?.finishReason==='MAX_TOKENS'||candidate?.finish_reason==='length')throw fail('MODEL_TRUNCATED','内容较长，请分段填写');

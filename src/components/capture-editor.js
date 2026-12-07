@@ -16,7 +16,7 @@ let modelStatusCache=null,modelStatusAt=0,modelStatusPending=false;
 async function modelStatus(force=false){
  if(!modelStatusCache||!modelStatusPending&&(force||Date.now()-modelStatusAt>2000)){
   modelStatusAt=Date.now();modelStatusPending=true;
-  modelStatusCache=api('/api/capture-status').finally(()=>{modelStatusPending=false;});
+  modelStatusCache=api('/api/capture-status').then(status=>status.engine?.includes('local')&&!status.provider?{...status,available:false,mode:'manual',reason:'restart-required'}:status).finally(()=>{modelStatusPending=false;});
  }
  return modelStatusCache;
 }
@@ -69,6 +69,7 @@ export class CaptureEditor{
   });
   this.sync();
  }
+ get manualState(){return this.status?.reason==='missing-key'?'unconfigured':this.status?.reason==='restart-required'?'restart':'offline';}
  get active(){return !this.editor.item;}
  syncPlaceholder(){
   if(this.active&&this.form.closest('#today-page'))this.input.removeAttribute('placeholder');
@@ -101,11 +102,11 @@ export class CaptureEditor{
   clearTimeout(this.timer);this.abort?.abort();this.revision++;this.raw=null;this.pending=null;this.rows=[];this.touched=false;this.modelError=false;this.modelReview=false;this.modelEngine='';this.modelRetained=0;this.box.replaceChildren();this.modelState.replaceChildren();delete this.modelState.dataset.state;
   if(!this.active||this.composing)return;this.timer=setTimeout(()=>{if(!this.editor.saving)this.prepare();},900);
  }
- remember(){try{localStorage.setItem(this.key,JSON.stringify({version:5,provider:this.status?.provider||'',captureMode:this.captureMode||'model',raw:this.raw,day:this.day,fileKey:this.fileKey,rows:this.rows,modelEngine:this.modelEngine||'',modelReview:this.modelReview||false,modelRetained:this.modelRetained||0}));}catch{}}
+ remember(){try{localStorage.setItem(this.key,JSON.stringify({version:6,provider:this.status?.provider||'',captureMode:this.captureMode||'model',raw:this.raw,day:this.day,fileKey:this.fileKey,rows:this.rows,modelEngine:this.modelEngine||'',modelReview:this.modelReview||false,modelRetained:this.modelRetained||0}));}catch{}}
  setModelState(state){
-  const text=({working:'正在整理…',ready:'',partial:'部分内容需要你核对',offline:'离线记录 · 日期和次数请核对',setup:'',error:'暂时没有整理好，原文还在',edited:'已保留你的修改'})[state]||'';
-  this.modelState.dataset.state=state;this.modelState.innerHTML=`<small>${esc(tr(text))}</small>${state==='error'?` <button type="button" class="text-button" data-model-retry>${tr('重试')}</button>`:''}`;
-  if(state==='setup'||state==='error'||state==='configure'){
+  const text=({working:'正在整理…',ready:'',partial:'部分内容需要你核对',offline:'基础识别 · 当前离线，请核对日期和次数',unconfigured:'基础识别 · 尚未接通在线模型',restart:'基础识别 · 新版已准备好，重新打开后可配置在线模型',setup:'',error:'暂时没有整理好，原文还在',edited:'已保留你的修改'})[state]||'';
+  this.modelState.dataset.state=state;this.modelState.innerHTML=`<small>${esc(state==='ready'&&this.captureMode==='model'?tr('在线模型')+' · '+(this.modelEngine||this.status?.engine||''):tr(text))}</small>${state==='error'?` <button type="button" class="text-button" data-model-retry>${tr('重试')}</button>`:''}`;
+  if(state==='setup'||state==='error'||state==='configure'||state==='unconfigured'){
    const provider=this.status?.provider==='gemini'?'gemini':'siliconflow';
    this.modelState.insertAdjacentHTML('beforeend',`<details class="capture-cloud-config"><summary>${tr('配置在线模型')}</summary><small>${tr('密钥仅保存在本机；输入正文将发送给选定的服务商。')}</small><div><label>${tr('服务商')}<select data-model-provider>${option('siliconflow',tr('硅基流动 · 通义千问（国内）'),provider)}${option('gemini',tr('Gemini（海外）'),provider)}</select></label><a data-model-key-link target="_blank" rel="noopener noreferrer">${tr('获取密钥')}</a></div><div><input type="password" data-model-key autocomplete="off" spellcheck="false" aria-label="API key"><button type="button" class="text-button" data-model-configure>${tr('保存配置')}</button></div><small data-config-status></small></details>`);
    this.updateConfigProvider();
@@ -114,15 +115,15 @@ export class CaptureEditor{
  async refreshMode(force=false){
   try{
    const status=await modelStatus(force);if(!this.active)return;
-   const previous=this.captureMode,previousProvider=this.status?.provider;this.status=status;this.captureMode=status.mode==='manual'&&status.reason==='offline'?'manual':'model';
+   const previous=this.captureMode,previousProvider=this.status?.provider;this.status=status;this.captureMode=status.mode==='manual'?'manual':'model';
    this.form.dataset.captureMode=this.captureMode;
    if(previous&&(previous!==this.captureMode||previousProvider&&previousProvider!==status.provider)){
     this.abort?.abort();this.revision++;this.pending=null;
     // User corrections survive reconnection; automatic offline guesses are replaced by the model.
     if(!this.touched){this.raw=null;await this.prepare();return;}
-    this.setModelState(this.captureMode==='manual'?'offline':'edited');
+    this.setModelState(this.captureMode==='manual'?this.manualState:'edited');
    }
-   if(!this.input.value.trim())this.setModelState(this.captureMode==='manual'?'offline':status.available?'ready':'setup');
+   if(!this.input.value.trim())this.setModelState(this.captureMode==='manual'?this.manualState:status.available?'ready':'setup');
   }catch{if(this.active&&!this.input.value.trim())this.setModelState('error');}
  }
  updateConfigProvider(){
@@ -153,37 +154,37 @@ export class CaptureEditor{
   this.paintRows();
   if(!raw){
    if(fileKey){const kind=this.editor.kind,text=this.editor.attachments.map(a=>a.name).join('；').slice(0,200);this.rows=keyedRows([{kind,text,source:text,date:'',time:'',when:kind==='record'?'event':'scheduled',candidates:[]}]);this.paintRows();}
-   if(this.captureMode==='manual')this.setModelState('offline');return;
+   if(this.captureMode==='manual')this.setModelState(this.manualState);return;
   }
   this.abort=new AbortController();const signal=this.abort.signal;
   this.setModelState('working');
   this.pending=(async()=>{let timeout;
    try{
     const status=await modelStatus(force);if(rev!==this.revision||signal.aborted)return;
-    this.status=status;this.captureMode=status.mode==='manual'&&status.reason==='offline'?'manual':'model';this.form.dataset.captureMode=this.captureMode;
+    this.status=status;this.captureMode=status.mode==='manual'?'manual':'model';this.form.dataset.captureMode=this.captureMode;
     if(this.captureMode==='manual')this.rows=keyedRows(propose(raw,this.tasks(),day));
     // Only reviewed drafts or model results resume online. Old automatic rule previews do not.
     try{const saved=JSON.parse(localStorage.getItem(this.key));if(saved?.raw===raw&&saved.day===day&&(saved.fileKey||'')===fileKey&&Array.isArray(saved.rows)){
      const corrected=saved.rows.some(r=>Object.values(r.corrected||{}).some(Boolean));
-     if(corrected||saved.version===5&&saved.provider===status.provider&&saved.modelEngine&&saved.modelEngine!=='rules'&&saved.captureMode!=='manual'||this.captureMode==='manual'&&saved.version===5){
+     if(corrected||saved.version===6&&saved.provider===status.provider&&saved.modelEngine&&saved.modelEngine!=='rules'&&saved.captureMode!=='manual'||this.captureMode==='manual'&&saved.version===6){
       this.rows=keyedRows(saved.rows);this.modelEngine=saved.modelEngine||'';this.modelRetained=Number(saved.modelRetained)||0;this.touched=corrected;
-      this.setModelState(this.captureMode==='manual'?'offline':corrected?'edited':this.modelRetained?'partial':'ready');this.paintRows();return;
+      this.setModelState(this.captureMode==='manual'?this.manualState:corrected?'edited':this.modelRetained?'partial':'ready');this.paintRows();return;
      }
      if(this.captureMode==='manual'&&saved.rows.length===this.rows.length&&this.rows.every((r,i)=>r.source===saved.rows[i].source))this.rows=this.rows.map((r,i)=>restoreRow(r,saved.rows[i],saved.version));
     }}catch{}
-    if(this.captureMode==='manual'){this.modelEngine='rules';this.setModelState('offline');this.paintRows();this.remember();return;}
+    if(this.captureMode==='manual'){this.modelEngine='rules';this.setModelState(this.manualState);this.paintRows();this.remember();return;}
     if(!status.available){this.modelError=true;this.setModelState(status.reason==='missing-key'?'setup':'error');return;}
     timeout=setTimeout(()=>this.abort?.abort(),35000);
     const result=await api('/api/capture-parse',{method:'POST',signal,body:JSON.stringify({text:raw,day,language:locale()})});
     if(rev!==this.revision||this.touched||signal.aborted)return;
     if(!Array.isArray(result.rows)||result.rows.length>20||!result.engine)throw Error('Invalid model result');
-    this.captureMode=result.mode==='manual'&&result.reason==='offline'?'manual':'model';this.form.dataset.captureMode=this.captureMode;
+    this.captureMode=result.mode==='manual'?'manual':'model';this.form.dataset.captureMode=this.captureMode;
     this.rows=keyedRows(result.rows.map(r=>{
      const row={...r,source:r.source||raw,candidates:[],target:''};
      if(row.kind==='record'){row.date||=day;row.when='event';row.candidates=candidates(row.text,this.tasks());if(row.candidates.length){row.kind=row.candidates.length===1&&row.candidates[0].score===1?'complete':'choose';if(row.kind==='complete')row.target=row.candidates[0].id;}}
      return row;
     }));
-    this.modelEngine=result.engine;this.modelRetained=Number(result.retained)||0;this.modelError=false;this.setModelState(this.captureMode==='manual'?'offline':this.modelRetained?'partial':'ready');this.remember();this.paintRows();
+    this.status={...this.status,...(result.reason?{reason:result.reason}:{})};this.modelEngine=result.engine;this.modelRetained=Number(result.retained)||0;this.modelError=false;this.setModelState(this.captureMode==='manual'?this.manualState:this.modelRetained?'partial':'ready');this.remember();this.paintRows();
    }catch{if(rev!==this.revision||this.touched)return;this.modelError=true;this.setModelState('error');}
    finally{clearTimeout(timeout);}
   })();await this.pending;
@@ -213,7 +214,7 @@ export class CaptureEditor{
    else p[f==='weekdays'?'weekdaysOnly':'remind']=el.checked;
    r.corrected={...r.corrected,plan:true};
   }else{r[f]=val;r.corrected={...r.corrected,[f]:true};}
-  this.touched=true;this.abort?.abort();this.modelError=false;this.modelReview=true;this.setModelState(this.captureMode==='manual'?'offline':'edited');this.remember();if(repaint){this.paintRows();this.box.querySelector(`[data-row="${el.dataset.row}"][data-field="${f}"]`)?.focus({preventScroll:true});}else this.refreshSummaries();
+  this.touched=true;this.abort?.abort();this.modelError=false;this.modelReview=true;this.setModelState(this.captureMode==='manual'?this.manualState:'edited');this.remember();if(repaint){this.paintRows();this.box.querySelector(`[data-row="${el.dataset.row}"][data-field="${f}"]`)?.focus({preventScroll:true});}else this.refreshSummaries();
  }
  effective(r,v=this.editor.values()){
   const row={...r};const e=this.editor,record=e.kind==='record',corrected=r.corrected||{};
@@ -231,7 +232,7 @@ export class CaptureEditor{
   if(r.kind==='plan'&&r.plan?.scheduling==='count')row.plan={...r.plan,slots:[],leadMinutes:0,remind:false};
   return row;
  }
- description(row){const when=row.kind==='plan'?capturePlanLabel(row.plan,locale()).replace(' · ',' '):formatCaptureWhen(row),previous=this.rows?.find(r=>r.previewKey===row.afterKey);return [when,row.text,row.priority==='high'?tr('优先'):row.priority==='low'?tr('较低'):'',row.afterKey?tr('前一步')+'：'+(previous?.text||tr('前一步未保存')):''].filter(Boolean).join(' · ');}
+ description(row){let when=row.kind==='plan'?capturePlanLabel(row.plan,locale()).replace(' · ',' '):formatCaptureWhen(row);if(row.kind==='task'&&row.when==='due'&&row.scheduledDate&&row.scheduledTime){const start=formatCaptureWhen({date:row.scheduledDate,time:row.scheduledTime});when=start+' – '+formatCaptureWhen(row,{includeDate:row.date!==row.scheduledDate});}const previous=this.rows?.find(r=>r.previewKey===row.afterKey);return [when,row.text,row.priority==='high'?tr('优先'):row.priority==='low'?tr('较低'):'',row.afterKey?tr('前一步')+'：'+(previous?.text||tr('前一步未保存')):''].filter(Boolean).join(' · ');}
  refreshSummaries(){const v=this.editor.values();this.box.querySelectorAll('.capture-line').forEach((line,i)=>{
   if(!this.rows[i])return;const row=this.effective(this.rows[i],v);line.querySelector('summary span').textContent=this.description(row);
   for(const key of ['date','time','when','priority']){const el=line.querySelector('[data-field="'+key+'"]');const value=key==='priority'?row.priority||row.taskOptions?.priority||'normal':row[key];if(el&&el!==document.activeElement&&el.value!==value)el.value=value||'';}

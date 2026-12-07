@@ -20,7 +20,7 @@ function weekdayDate(index,mark,base,fallback){
 }
 // Consume only a leading date/time expression and adjacent syntax. The action is
 // sliced from the user's original text, including case, spacing and punctuation.
-function leading(source,base,fallback){
+function leading(source,base,fallback,fallbackPeriod=''){
  let s=source.trim().replace(/^(?:我(?=\S)|我\s+|I\s+)/i,''),date='',period='',time='',shortDay=false;
  const take=n=>{s=s.slice(n).trimStart();};
  const prep=s.match(/^(?:安排(?:在|到)\s*|计划在\s*|从\s*|(?:scheduled for|starting(?: at)?|start at|by|on|before)\s+|截止(?:到|至|于)?\s*|截至\s*|最晚(?:在)?\s*|在(?=\S))/i);
@@ -42,6 +42,7 @@ function leading(source,base,fallback){
  if(m){period=cnPeriods[m[0]];take(m[0].length);}
  else if(shortDay&&(m=s.match(/^(早|晨|晚|夜)/))){period=({早:'morning',晨:'dawn',晚:'evening',夜:'night'})[m[0]];take(m[0].length);}
  else if((m=s.match(/^(?:(?:this|in the|at)\s+)?(dawn|morning|noon|afternoon|evening|night)\b/i))){period=enPeriods[m[1].toLowerCase()];take(m[0].length);}
+ if(!period)period=fallbackPeriod;
  const at=s.match(/^at\s+/i),clock=at?s.slice(at[0].length):s;
  m=clock.match(/^(\d{1,2}|[零〇一二两三四五六七八九十]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s*[:：]\s*(\d{1,2})(?!\d)\s*(?:钟)?|\s*[点时](?:钟|半|([\d零〇一二两三四五六七八九十]+)分|([一三])刻)?|(?=\s*(?:a\.?m\.?|p\.?m\.?)(?![a-z]))|(?=\b))/i);
  if(m){
@@ -73,8 +74,23 @@ function leading(source,base,fallback){
 }
 export function parseCaptureTiming(text,base=localDate(),defaultDate=''){
  if(typeof text!=='string'||!validDate(base))return null;
- const source=text.trim();const first=leading(source,base,defaultDate);
+ const source=text.trim();let first=leading(source,base,defaultDate);
+ // Spoken restarts such as “六点之后，六点开始到八点” name the same
+ // start twice. Only collapse them when both clocks agree exactly.
+ const restart=source.match(/^(.*?)(?:之后|以后)[,，]\s*(.+)$/);
+ if(restart){
+  const anchor=leading(restart[1],base,defaultDate);
+  const repeated=anchor?.time&&!anchor.text?leading(restart[2],base,anchor.date,anchor.period):null;
+  if(repeated?.time===anchor?.time&&repeated?.date===anchor?.date&&repeated?.when==='scheduled')first=repeated;
+  else if(repeated?.time&&repeated.when==='scheduled')return {...anchor,text:source,time:'',when:'scheduled',guarded:true};
+ }
  if(first){
+  const range=first.time&&first.text.match(/^(?:到|至|[-–—~～])\s*(.+)$/);
+  if(range){
+   const end=leading(range[1],base,first.date,first.period);
+   if(end?.time&&(end.date>first.date||end.date===first.date&&end.time>first.time))return {...end,when:'due',scheduledDate:first.date,scheduledTime:first.time};
+   return {...first,text:source,time:'',when:'scheduled',guarded:true};
+  }
   for(const sep of first.text.matchAll(/[,，]\s*|\s+(?=(?:by|before)\b)/gi)){
    const action=first.text.slice(0,sep.index).trim(),tail=first.text.slice(sep.index+sep[0].length).trim().replace(/[.!。！]+$/,'');
    const end=leading(tail,base,first.date);

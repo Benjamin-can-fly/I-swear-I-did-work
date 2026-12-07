@@ -112,3 +112,43 @@ test('explicit completion order creates a chain; independent lists and quoted in
  assert.equal(propose('先研究再生能源',[],day).length,1);
  assert.ok(propose('如果写完作文之后检查一遍',[],day).every(r=>r.kind==='review'&&r.afterIndex===undefined));
 });
+
+test('spoken self-correction keeps only the intended actions and the original dictation',()=>{
+ const raw='嗯，今晚8点之前我要把CP的单词记笔记啊，不说错了，是微积分BC的笔记全部整理好。然后明天早上6点钟之后，6点钟开始到8点钟，我准备背诵一些英语单词，帮我记下来';
+ const rows=propose(raw,[],day),saved=applyCapture(empty,rows,raw,{at});
+ assert.deepEqual(rows.map(r=>[r.kind,r.text]),[['task','整理微积分BC笔记'],['task','背诵英语单词']]);
+ assert.deepEqual(saved.tasks.map(t=>[t.title,t.scheduledDate,t.scheduledTime,t.due,t.dueTime]),[
+  ['整理微积分BC笔记','','',day,'20:00'],
+  ['背诵英语单词','2026-11-04','06:00','2026-11-04','08:00']
+ ]);
+ assert.ok(rows.every(r=>raw.includes(r.source)));
+ assert.match(rows[0].source,/CP的单词/);
+ assert.ok(saved.tasks.every(t=>t.captureRaw===raw));
+ assert.equal(saved.records.length,0);
+});
+
+test('explicit spoken corrections work across punctuation and can replace the time too',()=>{
+ for(const raw of ['明天写报告，不，说错了，是整理资料','明天写报告。说错了，是整理资料','呃，明天写报告，口误，是整理资料呀，帮我记录一下']){
+  const rows=propose(raw,[],day);
+  assert.deepEqual(rows.map(r=>[r.kind,r.text,r.date]),[['task','整理资料','2026-11-04']],raw);
+  assert.ok(raw.includes(rows[0].source));
+ }
+ const [revised]=propose('今晚8点前写报告，不，说错了，是明天早上9点前整理资料',[],day);
+ assert.deepEqual([revised.text,revised.date,revised.time],['整理资料','2026-11-04','09:00']);
+});
+
+test('spoken cleanup keeps quoted content, exact counts, negation and uncertainty',()=>{
+ const quoted='阅读“嗯，说错了，是再试一下啊”';
+ assert.equal(propose(quoted,[],day)[0].text,quoted);
+ assert.equal(propose('明天背诵50个英语单词，帮我记下来',[],day)[0].text,'背诵50个英语单词');
+ assert.equal(propose('还没写报告，不，说错了，是整理资料',[],day)[0].kind,'review');
+ assert.equal(propose('可能明天写报告，不，说错了，是整理资料',[],day)[0].kind,'review');
+ assert.equal(propose('可能每天读书，不，说错了，是每天写日记',[],day)[0].kind,'review');
+ assert.equal(propose('明天写报告，不，说错了，是可能整理资料',[],day)[0].kind,'review');
+ assert.equal(propose('明天写报告，不，说错了，是不要整理资料',[],day)[0].kind,'review');
+ assert.equal(propose('明天写报告，不，说错了，是后天',[],day)[0].kind,'review');
+ assert.equal(propose('明天晚上10点到8点读书',[],day)[0].kind,'review');
+ assert.equal(propose('明天早上6点之后，7点开始到8点背单词',[],day)[0].kind,'review');
+ assert.deepEqual(propose('明天6点到8点',[],day),[]);
+ assert.equal(propose('还没发报告，帮我记下来',[],day)[0].guarded,true);
+});

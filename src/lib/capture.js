@@ -6,7 +6,7 @@ import {syncTaskRecord} from './task-record.js';
 import {saveDailyPlan} from './daily.js';
 import {readCapturePlan} from './capture-plan.js';
 import {parseCaptureTiming} from './capture-time.js';
-import {captureClauses,capturePriority,taskAction,captureChain} from './capture-clauses.js';
+import {captureClauses,capturePriority,taskAction,captureChain,captureSpeech,captureSpokenCorrection} from './capture-clauses.js';
 import {validateData} from './model.js';
 import {assertTaskReady} from './task-dependencies.js';
 import {tr} from './i18n.js';
@@ -33,7 +33,7 @@ export function candidates(text,tasks){const n=normalizeAction(text);if(n.length
 const captureLead=/^(?:(?:(?:麻烦|请)(?:你)?\s*)?(?:帮我|给我|替我)\s*(?:记录|记)\s*(?:一下(?!子)|一笔|下来|下(?!来))(?![的了])|(?:请(?:你)?\s*)?(?:我(?:先)?\s*)?(?:记录|记)(?:一下|一笔)(?=\s*[,，:：、。；;！!]|$)|(?:please\s+)?(?:make a note(?:\s+that\b|(?=\s*[:,]))|note to self(?=\s*:)|jot this down\b))[\s,，:：、。；;！!]*/i;
 const onlyWhen=/^(?:我(?:想|要|打算)?\s*)?(?:(?:大后天|后天|明天|今天|昨天|前天|(?:下|本|这)?(?:周|星期)[一二三四五六日天]|[今明昨](?=[早晚晨夜]))\s*)?(?:(?:凌晨|清晨|早晨|早上|早|上午|中午|下午|傍晚|晚上|晚|夜里)\s*)?(?:(?:\d{1,2}|[零一二两三四五六七八九十]+)(?:[:：]\d{1,2}(?:钟)?|[点时](?:钟|半|[零一二三四五六七八九十\d]+分)?))?\s*(?:想要|打算|需要|准备|要)?\s*[.…。]*$/;
 export function captureStatement(clause){
- let value=clause.trim(),rest=value.replace(captureLead,'').trim();
+ let value=captureSpeech(clause),rest=value.replace(captureLead,'').trim();
  while(rest!==value){value=rest;rest=value.replace(captureLead,'').trim();}
  return onlyWhen.test(value)||/^(?:tonight|(?:today|tomorrow|yesterday)(?:\s+(?:morning|afternoon|evening|night))?)[.!…]*$/i.test(value)?'':value;
 }
@@ -59,17 +59,40 @@ export function propose(raw,tasks=[],base=localDate()){
  }
  return proposeSimple(raw,tasks,base);
 }
+function spokenClauses(raw,base){
+ const clauses=[];
+ for(const clause of captureClauses(raw)){
+  let text=captureStatement(clause.text),source=clause.text,start=clause.start,guarded=false;
+  const correction=captureSpokenCorrection(text);
+  if(correction){
+   let before=correction.before;
+   if(!before&&clauses.length){
+    const previous=clauses.pop();before=previous.text;start=previous.start;
+    source=raw.slice(start,clause.end);guarded=previous.guarded;
+   }
+   if(before){
+    const timing=parseCaptureTiming(before,base),replacement=captureStatement(correction.after);
+    guarded=guarded||/[？?]|如果|要是|也许|可能|不确定|不要|别|还没|没有|尚未|没(?:交|发|写|做|改)/.test(before)||/不要|别/.test(replacement);
+    // Keep the original temporal modifier if only the action was corrected.
+    if(guarded||!replacement){text=captureSpeech(source);guarded=true;}
+    else text=parseCaptureTiming(replacement,base)||!timing?replacement:timing.text?before.replace(timing.text,replacement):before+' '+replacement;
+   }
+  }
+  if(text)clauses.push({...clause,start,source,text,guarded});
+ }
+ return clauses;
+}
 function proposeSimple(raw,tasks=[],base=localDate()){
  const rows=[];let subject='',context=null,previousGroup=-1;
- const clauses=captureClauses(raw.trim()).map(c=>({...c,text:captureStatement(c.text)})).filter(c=>c.text);
- for(const {text:source,group} of clauses){
+ const clauses=spokenClauses(raw,base);
+ for(const {text:statement,source,group,guarded:spokenGuarded} of clauses){
   if(group!==previousGroup){context=null;previousGroup=group;}
-  const metadata=capturePriority(source);
+  const metadata=capturePriority(statement);
   let t=metadata.text,correction=t.match(/^(?:本来|原本|原先)(?:说|打算)?(.+?)[，,。]?\s*(?:现在)?(?:改到|改为|改成|改)(.+)$/);
   if(correction){const old=correction[1].replace(dayRe,'').replace(/^[要说]|[，,]$/g,'').trim();t=correction[2]+old;}
   if(/先别管|暂时不(?:用|做|管)|不用(?:再)?(?:发|交|打印|做)|不需要(?:再)?(?:发|交|打印|做)|\b(?:ignore|skip for now|no need to)\b/i.test(t))continue;
-  let recurring=readCapturePlan(t,base);
-  if(!recurring&&context?.plan&&!dayRe.test(t)){
+  let recurring=spokenGuarded?null:readCapturePlan(t,base);
+  if(!spokenGuarded&&!recurring&&context?.plan&&!dayRe.test(t)){
    const p=context.plan,prefix=({daily:'每天',weekly:'每周',monthly:'每月'})[p.repeatFrequency];
    const inherited=readCapturePlan(prefix+' '+t,base);
    if(inherited?.kind==='plan'){
@@ -89,7 +112,7 @@ function proposeSimple(raw,tasks=[],base=localDate()){
   if(timing&&!timing.text)continue;
   const prospective=/^(?:我\s*)?(?:想要|打算|需要|准备|要(?!求))|(?:之前|以前|截止|[点分\d]前)\s*(?:要|把)|\b(?:need to|must|have to)\b/i.test(t)
    ||day&&day>base||context?.kind==='task'&&!dayMatch&&!explicitDone;
-  let kind=review?'review':neg||prospective?'task':done?'record':timing||dayMatch||/待办|提醒我|记得|还要|需要|准备|打算|得去|要做|截止|计划|\b(?:need to|remember|due|by)\b/i.test(t)?'task':classify(t);
+  let kind=review||spokenGuarded||timing?.guarded?'review':neg||prospective?'task':done?'record':timing||dayMatch||/待办|提醒我|记得|还要|需要|准备|打算|得去|要做|截止|计划|\b(?:need to|remember|due|by)\b/i.test(t)?'task':classify(t);
   if(kind==='record'&&last?.kind==='record'&&!dayMatch&&/^(?:删|补|加|给.{0,8}补)/.test(t)){last.text+='；'+t;last.source+='；'+source;continue;}
   const date=timing?.date||day,time=timing?timing.time:clock(t),period=timing?.period||'';
   const deadline=timing?timing.when==='due':/(?:截止|最晚|到期|之前|以前|[日天五四三二一六末午晚点分\d]前|\bby\b|\bdue\b)/i.test(t);
@@ -99,7 +122,7 @@ function proposeSimple(raw,tasks=[],base=localDate()){
   if(subject&&!label&&/发给|交给/.test(text))text=text.replace(/(发给|交给)/,'把 '+subject+' $1');
   const options=kind==='record'?candidates(text,tasks):[];
   if(options.length)kind=options.length===1&&options[0].score===1?'complete':'choose';
-  const row={kind,text,source,candidates:options,target:kind==='complete'?options[0].id:'',date:date||(kind==='record'?base:''),time,period,when:kind==='record'?'event':deadline||correction&&/交|到期|截止/.test(t)?'due':'scheduled',guarded:review||neg,...(metadata.priority?{priority:metadata.priority}:{}),...(timing?.scheduledDate?{scheduledDate:timing.scheduledDate,scheduledTime:timing.scheduledTime}: {})};
+  const row={kind,text,source,candidates:options,target:kind==='complete'?options[0].id:'',date:date||(kind==='record'?base:''),time,period,when:kind==='record'?'event':deadline||correction&&/交|到期|截止/.test(t)?'due':'scheduled',guarded:review||neg||spokenGuarded||timing?.guarded||false,...(metadata.priority?{priority:metadata.priority}:{}),...(timing?.scheduledDate?{scheduledDate:timing.scheduledDate,scheduledTime:timing.scheduledTime}: {})};
   rows.push(row);
   if(!row.guarded)context={kind:row.kind,date:row.date,time:row.time,period:row.period,when:row.when,...(row.scheduledDate?{scheduledDate:row.scheduledDate,scheduledTime:row.scheduledTime}:{})};
  }

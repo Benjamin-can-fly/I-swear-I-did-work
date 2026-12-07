@@ -36,3 +36,19 @@ test('do not rewrite quoted text, embedded modifiers, or meaningful action prono
  assert.equal(parse('今天我和王老师见面').text,'我和王老师见面');
  assert.equal(parse('晚上八点做  A & B').text,'做  A & B');
 });
+
+test('a spoken time range stores both ends and inherits the stated daypart',()=>{
+ for(const text of ['明天早上6点到8点背单词','明天早上六点开始到八点背单词','明天早上6点钟之后，6点钟开始到8点钟背单词']){
+  assert.deepEqual(parse(text),{text:'背单词',date:'2026-11-05',time:'08:00',period:'morning',when:'due',scheduledDate:'2026-11-05',scheduledTime:'06:00'},text);
+ }
+ assert.deepEqual(parse('今晚8点到9点读书'),{text:'读书',date:day,time:'21:00',period:'evening',when:'due',scheduledDate:day,scheduledTime:'20:00'});
+ assert.deepEqual(parse('今晚10点到明天凌晨1点整理资料'),{text:'整理资料',date:'2026-11-05',time:'01:00',period:'dawn',when:'due',scheduledDate:day,scheduledTime:'22:00'});
+});
+
+test('invalid or reversed ranges stay guarded and a different repeated start is not collapsed',()=>{
+ for(const text of ['明天早上8点到6点读书','明天6点到25点读书','明天6点到6点读书']){
+  assert.equal(parse(text).guarded,true,text);assert.equal(parse(text).time,'',text);
+ }
+ assert.equal(parse('明天早上6点之后，7点开始到8点背单词').guarded,true);
+ assert.equal(parse('明天之后再说'),null);
+});

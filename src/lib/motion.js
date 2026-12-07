@@ -7,33 +7,32 @@ const interactive='button,summary,a[href],input,select,textarea,[role="button"],
 const selectors=[['new-today','[data-new-today]'],['organize','#organize'],['summary','#generate-summary'],['complete','.task-check'],['chart','[data-chart-date]'],['nav','.nav-item,.brand'],['create','#new-task'],['save','button[type=submit],[data-suggest]'],['close','[data-close],.cancel-edit,.attachment-remove,.clear-composer'],['danger','.danger'],['date-arrow','[data-shift],[data-task-shift],[data-history-shift],[data-inline-date-shift],[data-calendar-shift],[data-data-offset]'],['date','[data-calendar],#go-today,#calendar-open'],['segment','[data-view],[data-task-view],[data-history-layout],[data-task-filter],[data-stat-days],[data-data-tab],[data-calendar-mode],[data-calendar-unit],[data-calendar-layout]'],['fold','summary'],['checkbox','input[type=checkbox]'],['select','select'],['field','input,textarea'],['download','#export-json,#export-md'],['upload','.file-button'],['edit','[data-edit-record],[data-edit-task]'],['link','[data-link-record],.recap-entry,.next-task'],['secondary','.secondary'],['text','.text-button,button,a']];
 const classify=el=>el.id==='export-report-pdf'?'save':el.hasAttribute('data-report-close')?'close':el.matches('button,input')&&el.form&&el.type==='submit'?'save':selectors.find(([,s])=>el.matches(s))?.[0]||'text';
 const target=e=>{const el=e.target.closest(interactive)||e.target.closest('label')?.querySelector('input,select,textarea');return el?.closest('.file-button')||el;};
-function play(el,frames,duration=280,options={}){
+function play(el,frames,duration=180,options={}){
  if(!el||reduced())return null;
  running.get(el)?.cancel();const a=el.animate(frames,{duration,easing:'cubic-bezier(.22,1,.36,1)',...options});running.set(el,a);return a;
 }
 const finished=a=>a?.finished.catch(()=>{});
 const jelly=new WeakMap();
+const pressed='translateY(1px) scale(.98)',resting='translateY(0) scale(1)';
 function jellyPress(el){
- const animation=play(el,[{transform:getComputedStyle(el).transform,borderRadius:getComputedStyle(el).borderRadius},{transform:'translateY(2px) scale(1.065,.85)',borderRadius:'14px'}],150,{fill:'forwards',easing:'cubic-bezier(.2,.65,.3,1)'});
+ const animation=play(el,[{transform:getComputedStyle(el).transform},{transform:pressed}],80,{fill:'forwards',easing:'ease-out'});
  jelly.set(el,{animation,phase:'press'});
 }
 export function jellyRelease(el){
  if(reduced())return;
  const current=jelly.get(el);if(current?.phase==='release'&&current.animation?.playState==='running')return current.animation;
- const from=getComputedStyle(el).transform;
- const frame=(transform,offset,radius)=>({transform,offset,borderRadius:radius+'px',easing:'cubic-bezier(.35,0,.25,1)'});
- const animation=play(el,[frame(from,0,11),frame('translateY(2px) scale(1.065,.85)',.10,14),frame('translateY(-1.2px) scale(.955,1.09)',.36,8),frame('translateY(.6px) scale(1.028,.958)',.60,11),frame('translateY(-.2px) scale(.987,1.022)',.79,8),frame('translateY(0) scale(1.006,.993)',.91,9),frame('translateY(0) scale(1,1)',1,8)],660,{easing:'linear'});
- void scatterIcon(el);const label=el.querySelector('.action-label'),kind=classify(el);
- const lift=kind==='create'?-5:kind==='save'?-3:-4;
- play(label,[{transform:'translateY(2px) scale(.97)',offset:0},{transform:`translateY(${lift}px) scale(1.04)`,offset:.36},{transform:'translateY(1.2px) scale(.99)',offset:.65},{transform:'translateY(-.5px) scale(1.01)',offset:.84},{transform:'translateY(0) scale(1)',offset:1}],560,{delay:45,easing:'linear'});
+ const frames=[{transform:getComputedStyle(el).transform}];
+ if(current?.phase!=='press')frames.push({transform:pressed,offset:.25});
+ frames.push({transform:resting});
+ const animation=play(el,frames,160,{easing:'ease-out'});
+ void scatterIcon(el);
  jelly.set(el,{animation,phase:'release'});return animation;
 }
 export async function waitForJelly(el){await finished(jelly.get(el)?.animation);}
 export async function scatterIcon(button,exit=false){
  const glyph=button.querySelector('.assemble-icon');
- if(!exit)play(glyph,[{transform:'rotate(-8deg) scale(1)'},{transform:'rotate(110deg) scale(.92)',offset:.3},{transform:'rotate(286deg) scale(1.12)',offset:.64},{transform:'rotate(371deg) scale(.98)',offset:.85},{transform:'rotate(352deg) scale(1)'}],680,{easing:'cubic-bezier(.22,.6,.25,1)'});
- const pieces=[...button.querySelectorAll('.assemble-icon i')],vectors=[[-8,-7],[8,-6],[-7,8],[9,7]];
- await Promise.all(pieces.map((piece,i)=>{const [x,y]=vectors[i];return finished(play(piece,exit?[{transform:'translate(0,0) rotate(0)',opacity:1},{transform:`translate(${x*2}px,${y*2}px) rotate(${i%2?80:-80}deg) scale(.35)`,opacity:0}]:[{transform:'translate(0,0) rotate(0)'},{transform:`translate(${x}px,${y}px) rotate(${i%2?55:-55}deg) scale(.75)`,offset:.28},{transform:`translate(${-x*.18}px,${-y*.18}px) rotate(-8deg) scale(1.15)`,offset:.68},{transform:'translate(0,0) rotate(0) scale(1)'}],exit?310:620,{easing:'cubic-bezier(.25,.7,.25,1)'}));}));
+ if(!exit){await finished(play(glyph,[{transform:'rotate(-8deg)'},{transform:'rotate(-3deg)',offset:.35},{transform:'rotate(-8deg)'}],160));return;}
+ await Promise.all([...button.querySelectorAll('.assemble-icon i')].map(piece=>finished(play(piece,[{opacity:getComputedStyle(piece).opacity,transform:'translateY(0)'},{opacity:0,transform:'translateY(-1px)'}],120))));
 }
 function resolve(el){
  if(el.isConnected)return el;
@@ -50,28 +49,28 @@ function glider(group){
 }
 function underline(el){
  el.classList.remove('ink-action');void el.offsetWidth;el.classList.add('ink-action');
- setTimeout(()=>el.classList.remove('ink-action'),420);
+ setTimeout(()=>el.classList.remove('ink-action'),180);
 }
 function activate(el,kind,previous){
  if(reduced()||!el)return;
  el.dataset.lastMotion=kind;
  switch(kind){
-  case 'close':play(el.querySelector('svg')||el,[{transform:'rotate(0)'},{transform:'rotate(-9deg)',offset:.25},{transform:'rotate(6deg)',offset:.55},{transform:'rotate(-2deg)',offset:.8},{transform:'rotate(0)'}],180);break;
-  case 'segment':{const slider=glider(el.closest('.segmented'));if(slider&&previous){const now=el.getBoundingClientRect();play(slider,[{transform:`translateX(${previous.left-now.left}px) scaleX(${previous.width/now.width})`},{transform:'translateX(0) scaleX(1)'}],320);}break;}
-  case 'date-arrow':{const n=Number(el.dataset.shift||el.dataset.taskShift||el.dataset.historyShift||el.dataset.inlineDateShift||el.dataset.calendarShift||1);play(el,[{transform:'translateX(0)'},{transform:`translateX(${n<0?-5:5}px)`,offset:.45},{transform:'translateX(0)'}],260);break;}
+  case 'close':play(el.querySelector('svg')||el,[{transform:'rotate(0)'},{transform:'rotate(-4deg)',offset:.35},{transform:'rotate(0)'}],160);break;
+  case 'segment':{const slider=glider(el.closest('.segmented'));if(slider&&previous){const now=el.getBoundingClientRect();play(slider,[{transform:`translateX(${previous.left-now.left}px) scaleX(${previous.width/now.width})`},{transform:'translateX(0) scaleX(1)'}],180);}break;}
+  case 'date-arrow':{const n=Number(el.dataset.shift||el.dataset.taskShift||el.dataset.historyShift||el.dataset.inlineDateShift||el.dataset.calendarShift||1);play(el,[{transform:'translateX(0)'},{transform:`translateX(${n<0?-1:1}px)`,offset:.35},{transform:'translateX(0)'}],160);break;}
   case 'chart':{const svg=el.closest('svg'),point=svg?.querySelector(`circle[data-date="${el.dataset.chartDate}"]`);play(point,[{transform:'scale(.55)',opacity:.5},{transform:'scale(1.35)',opacity:1,offset:.55},{transform:'scale(1)'}],340);play(document.querySelector('.chart-readout'),[{opacity:.35},{opacity:1}],220);break;}
-  case 'create':jellyRelease(el);play(el.querySelector('.add-glyph'),[{transform:'rotate(0) scale(1)'},{transform:'rotate(100deg) scale(1.2)',offset:.6},{transform:'rotate(90deg) scale(1)'}],500);break;
-  case 'organize':jellyRelease(el);if(el.dataset.state!=='working')play(el.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(180deg)'}],420);break;
+  case 'create':jellyRelease(el);play(el.querySelector('.add-glyph'),[{transform:'rotate(0)'},{transform:'rotate(5deg)',offset:.35},{transform:'rotate(0)'}],160);break;
+  case 'organize':jellyRelease(el);if(el.dataset.state!=='working')play(el.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(5deg)',offset:.35},{transform:'rotate(0)'}],160);break;
   case 'summary':jellyRelease(el);break;
-  case 'save':jellyRelease(el);play(el.querySelector('.submit-glyph'),[{transform:'translateY(2px) scale(.65)'},{transform:'translateY(-2px) scale(1.2)',offset:.45},{transform:'translateY(0) scale(1)'}],480);break;
-  case 'date':play(el,[{backgroundColor:'var(--accent-soft)',clipPath:'inset(10% round 6px)'},{backgroundColor:getComputedStyle(el).backgroundColor,clipPath:'inset(0% round 6px)'}],280);break;
-  case 'checkbox':play(el,[{transform:'scale(.8)'},{transform:'scale(1.15)',offset:.6},{transform:'scale(1)'}],240);break;
-  case 'field':play(el,[{boxShadow:'inset 0 -2px var(--accent-readable)',backgroundColor:'var(--accent-soft)'},{boxShadow:getComputedStyle(el).boxShadow,backgroundColor:getComputedStyle(el).backgroundColor}],400);break;
-  case 'select':play(el,[{borderColor:'var(--accent-line)',backgroundColor:'var(--accent-soft)'},{borderColor:getComputedStyle(el).borderColor,backgroundColor:getComputedStyle(el).backgroundColor}],380);break;
-  case 'download':case 'upload':play(el.querySelector('svg')||el,[{translate:'0 0',opacity:1},{translate:`0 ${kind==='download'?7:-7}px`,opacity:.35,offset:.5},{translate:'0 0',opacity:1}],360);break;
+  case 'save':jellyRelease(el);play(el.querySelector('.submit-glyph'),[{transform:'translateY(0)'},{transform:'translateY(-1px)',offset:.35},{transform:'translateY(0)'}],160);break;
+  case 'date':play(el,[{backgroundColor:'var(--accent-soft)'},{backgroundColor:getComputedStyle(el).backgroundColor}],180);break;
+  case 'checkbox':play(el,[{transform:'scale(.98)'},{transform:'scale(1)'}],160);break;
+  case 'field':play(el,[{boxShadow:'inset 0 -2px var(--accent-readable)',backgroundColor:'var(--accent-soft)'},{boxShadow:getComputedStyle(el).boxShadow,backgroundColor:getComputedStyle(el).backgroundColor}],180);break;
+  case 'select':play(el,[{borderColor:'var(--accent-line)',backgroundColor:'var(--accent-soft)'},{borderColor:getComputedStyle(el).borderColor,backgroundColor:getComputedStyle(el).backgroundColor}],180);break;
+  case 'download':case 'upload':play(el.querySelector('svg')||el,[{translate:'0 0',opacity:1},{translate:`0 ${kind==='download'?1:-1}px`,opacity:.8,offset:.35},{translate:'0 0',opacity:1}],180);break;
   case 'edit':case 'link':underline(el);break;
-  case 'danger':play(el,[{backgroundColor:'var(--danger-soft)',color:'var(--danger-ink)'},{backgroundColor:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}],420);break;
-  case 'secondary':play(el,[{boxShadow:'inset 0 0 0 1px var(--accent-line)',backgroundColor:'var(--accent-soft)'},{boxShadow:getComputedStyle(el).boxShadow,backgroundColor:getComputedStyle(el).backgroundColor}],260);break;
+  case 'danger':play(el,[{backgroundColor:'var(--danger-soft)',color:'var(--danger-ink)'},{backgroundColor:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}],180);break;
+  case 'secondary':play(el,[{boxShadow:'inset 0 0 0 1px var(--accent-line)',backgroundColor:'var(--accent-soft)'},{boxShadow:getComputedStyle(el).boxShadow,backgroundColor:getComputedStyle(el).backgroundColor}],180);break;
   case 'text':underline(el);break;
   // Navigation, completion, folding and closing animate the affected content.
  }
@@ -146,7 +145,7 @@ export async function taskCompletion(row,done){
 
 export async function newTaskFeedback(button){
  button.dataset.lastMotion='new-today';
- play(button,[{transform:'scale(1)'},{transform:'scale(.96)',offset:.35},{transform:'scale(1.015)',offset:.7},{transform:'scale(1)'}],190);
- await finished(play(button.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(-14deg) translateY(-2px)',offset:.35},{transform:'rotate(7deg)',offset:.7},{transform:'rotate(0)'}],190));
+ play(button,[{transform:'scale(1)'},{transform:'scale(.98)',offset:.3},{transform:'scale(1)'}],160);
+ await finished(play(button.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(-4deg)',offset:.3},{transform:'rotate(0)'}],160));
 }
 export function composerEntrance(form){return play(form,[{opacity:.65,transform:'translateY(8px) scale(.99)'},{opacity:1,transform:'translateY(-1px) scale(1.003)',offset:.7},{opacity:1,transform:'translateY(0) scale(1)'}],230);}

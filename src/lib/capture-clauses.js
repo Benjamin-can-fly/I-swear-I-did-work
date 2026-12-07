@@ -4,7 +4,7 @@ const pairs={'“':'”','‘':'’','「':'」','『':'』','《':'》','（':'
 function maskQuotes(text){let close='',masked='';for(const c of text){if(close){masked+=' ';if(c===close)close='';}else if('“‘「『《"'.includes(c)){close=pairs[c];masked+=' ';}else masked+=c;}return masked;}
 export function captureClauses(raw){
  const result=[];let start=0,group=0,stack=[];
- const push=end=>{const text=raw.slice(start,end).trim();if(text)result.push({text,group});};
+ const push=end=>{const part=raw.slice(start,end),text=part.trim();if(text)result.push({text,group,start:start+part.length-part.trimStart().length,end:end-(part.length-part.trimEnd().length)});};
  for(let i=0;i<raw.length;i++){
   const c=raw[i];if(stack.length){if(c===stack.at(-1))stack.pop();else if(pairs[c]&&pairs[c]!==c)stack.push(pairs[c]);continue;}
   if(pairs[c]){stack.push(pairs[c]);continue;}
@@ -38,11 +38,30 @@ export function capturePriority(source){
  return {text:text.trim(),...(priority?{priority}:{})};
 }
 export function taskAction(source){
- let text=source.replace(/^(?:(?:请|麻烦)(?:你)?\s*)?(?:我(?:想要|需要|打算|准备|要)?\s*)?(?:还要|需要|想要|打算|准备要|得(?=把|写|读|做|交|检查)|要(?!求|点|素|领))\s*/,'').trim();
+ let text=source.replace(/^(?:(?:请|麻烦)(?:你)?\s*)?(?:我\s*)?(?:还要|需要|想要|打算|准备(?:要)?|得(?=把|写|读|做|交|检查)|要(?!求|点|素|领))\s*/,'').trim();
  // 把…补完 / 把…学了 are prospective commands, not completion reports.
  const disposal=text.match(/^把\s*(.+?)\s*(补完|学了|学完|写完|做完|读完|背完|完成|复习完)([。.!！]?)$/);
  if(disposal){const action=({补完:'补完',学了:'学',学完:'学完',写完:'写完',做完:'做完',读完:'读完',背完:'背完',完成:'完成',复习完:'复习完'})[disposal[2]];text=action+disposal[1];}
+ const organize=text.match(/^(?:把\s*)?([^，,。！？!?]+?)\s*(?:全部|都)?\s*整理(?:好|完)$/);
+ if(organize)text='整理'+organize[1].replace(/的(?=(?:笔记|资料|报告|作业)$)/,'');
+ text=text.replace(/^(背诵|背|复习|整理|阅读|练习)一些/,'$1');
  return text;
+}
+
+// Only remove standalone dictation particles/instructions. Quoted speech and
+// action text such as “记一下实验结果” remain untouched.
+export function captureSpeech(source){
+ let text=source.trim().replace(/^(?:(?:嗯+|呃+|额+|唔+)[，,：:\s]+)+/,'');
+ text=text.replace(/^(?:然后|接着|另外)[，,\s]*/,'');
+ const tail=maskQuotes(text).match(/[,，]\s*(?:(?:麻烦|请)(?:你)?\s*)?(?:帮我|给我|替我)\s*(?:记录|记)(?:一下|一笔|下来|下)\s*[啊呀吧。.!！\s]*$/);
+ if(tail)text=text.slice(0,tail.index).trimEnd();
+ return text.replace(/[啊呀嗯呃]+[。.!！\s]*$/,'').trim();
+}
+export function captureSpokenCorrection(source){
+ const marker=maskQuotes(source).match(/(?:[,，]\s*|^)(?:不\s*[,，]?\s*)?(?:我\s*)?(?:说错了|口误(?:了)?|更正一下)\s*[,，:：]?\s*(?:应该是|是)\s*/);
+ if(!marker)return null;
+ const before=source.slice(0,marker.index).trim(),after=source.slice(marker.index+marker[0].length).trim();
+ return after?{before,after}:null;
 }
 
 // A dependency requires explicit order. A plain “还有” / “and” remains a list.

@@ -106,7 +106,7 @@ dialog{border:1px solid var(--quiet-line);border-radius:16px;padding:24px;backgr
 .deadline-shifts{display:flex;gap:2px}
 .deadline-shifts button{width:26px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:17px;padding:0;transition:background .12s,transform .12s}
 .deadline-shifts button:hover:enabled{background:var(--quiet-surface);color:var(--ink)}
-.deadline-shifts button:active:enabled{transform:scale(.9)}
+.deadline-shifts button:active:enabled{transform:scale(.98)}
 .deadline-shifts button:disabled{opacity:.3}
 
 .frequency-chart{margin:32px 4px 12px 0;padding-left:32px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -170,7 +170,7 @@ select,.range-select,.secondary,.batch-bar button,.urgency-summary button{border
 .layout-switch button{border:0;border-radius:999px;padding:7px 14px;background:transparent;color:var(--muted);font:inherit;font-size:12px;transition:transform .14s,background .14s}
 .layout-switch button[aria-pressed=true],.layout-switch button[aria-pressed=true]:hover{background:var(--selected-neutral);color:var(--ink);font-weight:600}
 .layout-switch button:hover{background:var(--quiet-surface)}
-.layout-switch button:active{transform:scale(.94)}
+.layout-switch button:active{transform:scale(.98)}
 [data-urgency=overdue]{--urgency-color:var(--overdue-ink)}
 [data-urgency=soon]{--urgency-color:var(--soon-ink)}
 :is([data-urgency=overdue],[data-urgency=soon]) :is(.task-title,.task-date time,.today-task-title,.unified-title,.event-status,.urgency-caption){color:var(--urgency-color)!important}
@@ -182,7 +182,7 @@ select,.range-select,.secondary,.batch-bar button,.urgency-summary button{border
 .urgency-summary button{font:inherit;font-size:12px;padding:7px 13px;border:1px solid currentColor;background:transparent;transition:transform .14s}
 .urgency-summary .is-overdue,.today-overdue>summary{color:var(--overdue-ink)}
 .urgency-summary .is-soon{color:var(--soon-ink)}
-.urgency-summary button:active{transform:scale(.95)}
+.urgency-summary button:active{transform:scale(.98)}
 .batch-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0 16px;font-size:12px}
 .batch-bar small{width:100%;font-size:11px;color:var(--muted)}
 .batch-bar .secondary{padding:7px 13px;font-size:12px}

@@ -1,6 +1,10 @@
 // Interface copy only. Interpolated user content is never translated.
 export const en=Object.fromEntries(`
 今天记下的|Captured today
+基础识别 · 当前离线，请核对日期和次数|Basic parsing · offline; check dates and counts
+基础识别 · 尚未接通在线模型|Basic parsing · no online model connected
+基础识别 · 新版已准备好，重新打开后可配置在线模型|Basic parsing · reopen Work Log to connect an online model
+在线模型|Online model
 1 小时内截止|Due within an hour
 早间速览|Morning brief
 双击或连按两次空格完成|Double-click or press Space twice to complete

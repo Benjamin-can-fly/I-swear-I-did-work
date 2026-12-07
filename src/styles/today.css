@@ -98,8 +98,8 @@
 .plan-manager-heading{display:flex;align-items:center;justify-content:space-between;margin:22px 0 12px}.today-plan-manager{max-width:1000px}.today-plan-manager .daily-plan-row strong{font-size:14px}
 .composer-plan-link{justify-self:start;align-self:start;width:fit-content;font-size:12px;color:var(--accent-readable,var(--ink))}
 .today-plan-manager .daily-plan-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px}
-@media(prefers-reduced-motion:no-preference){.today-add:hover svg{animation:pen-flick .19s ease-out}.clear-composer:hover svg,[data-window=close]:hover svg,[data-remove-slot]:hover{animation:close-wiggle .18s ease-out}}
-@keyframes pen-flick{0%,100%{transform:rotate(0)}40%{transform:rotate(-12deg) translateY(-1px)}75%{transform:rotate(5deg)}}
+@media(prefers-reduced-motion:no-preference){.today-add:hover svg{animation:pen-flick .16s ease-out}.clear-composer:hover svg,[data-window=close]:hover svg,[data-remove-slot]:hover{animation:close-wiggle .18s ease-out}}
+@keyframes pen-flick{0%,100%{transform:rotate(0)}35%{transform:rotate(-4deg)}}
 @media(max-width:1050px){.repeat-option{margin-left:0}.inline-composer .composer-tools{flex-wrap:wrap}}
 @media(max-width:700px){.plan-count{flex-wrap:wrap}.repeat-option select{width:108px}.plan-frequency-tabs{gap:14px}.today-stats{gap:10px}.today-overview{align-items:flex-start}.daily-plan-row>div{flex-basis:100%}}
 

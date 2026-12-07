@@ -20,4 +20,7 @@ test('model cannot remove negation or uncertainty; chain and structured metadata
  const chain=propose('写完作文之后检查一遍',[],day);const result=modelCleanedRows(chain,['写作文','检查作文'],'写完作文之后检查一遍',day);
  assert.equal(result.rows[1].afterIndex,0);assert.equal(result.rows[0].kind,'task');
  const english=propose('Please write the report',[],day);assert.deepEqual(modelCleanedRows(english,['写报告'],'Please write the report',day).rows,english);
+ for(const raw of ['可能明天写报告，不，说错了，是整理资料','还没写报告，不，说错了，是整理资料']){
+  const rows=propose(raw,[],day);assert.deepEqual(modelCleanedRows(rows,['整理资料'],raw,day).rows,rows);
+ }
 });
