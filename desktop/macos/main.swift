@@ -91,6 +91,7 @@ final class JournalApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         window.__journalNativeResult=m=>listeners.forEach(f=>f({data:m}));
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if testing { config.userContentController.addUserScript(WKUserScript(source: "window.workJournalNativePointerTest=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self; web.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -187,6 +188,9 @@ final class JournalApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, local(message.frameInfo.request.url), message.webView === web,
               let body = message.body as? [String: Any] else { return }
+        if testing, body["type"] as? String == "test-pointer-click" {
+            Task { await testPointerClick(body) }; return
+        }
         if body["type"] as? String == "app-ready" { launchOverlay?.removeFromSuperview(); launchOverlay = nil; launchLogo = nil; launchProgress = nil; return }
         if body["type"] as? String == "set-preferences", let mode = body["mode"] as? String, let language = body["language"] as? String, ["dark", "light"].contains(mode), ["en", "zh-CN"].contains(language) {
             darkMode = mode == "dark"; english = language == "en"
@@ -275,6 +279,55 @@ final class JournalApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         }
         throw failure("Desktop test timed out: " + expression)
     }
+    // Test-only AppKit event delivery. This exercises WebKit's trusted input
+    // path; it never invokes DOM click(), requestSubmit(), or an onsubmit handler.
+    @MainActor func testPointerClick(_ body: [String: Any]) async {
+        guard testing else { return }
+        let request = body["requestId"] as? String ?? "missing"
+        var result: [String: Any] = ["type": "test-pointer-result", "requestId": request, "success": false]
+        if let x = (body["x"] as? NSNumber)?.doubleValue, let y = (body["y"] as? NSNumber)?.doubleValue,
+           let width = (body["viewportWidth"] as? NSNumber)?.doubleValue, let height = (body["viewportHeight"] as? NSNumber)?.doubleValue,
+           x.isFinite, y.isFinite, width.isFinite, height.isFinite, width > 0, height > 0,
+           x >= 0, y >= 0, x < width, y < height {
+            window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+            let localX = CGFloat(x / width) * web.bounds.width
+            let localY = CGFloat(y / height) * web.bounds.height
+            let point = web.convert(NSPoint(x: localX, y: web.isFlipped ? localY : web.bounds.height - localY), to: nil)
+            let timestamp = ProcessInfo.processInfo.systemUptime
+            if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1),
+               let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: timestamp + 0.06, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0) {
+                window.sendEvent(down)
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                window.sendEvent(up)
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                result["success"] = true
+                result["windowPoint"] = [Double(point.x), Double(point.y)]
+                result["webFlipped"] = web.isFlipped
+                result["windowKey"] = window.isKeyWindow
+            } else { result["error"] = "AppKit did not create mouse events" }
+        } else { result["error"] = "Invalid test pointer coordinates" }
+        if let bytes = try? JSONSerialization.data(withJSONObject: result), let encoded = String(data: bytes, encoding: .utf8) {
+            _ = try? await web.evaluateJavaScript("window.__journalNativeResult(\(encoded))")
+        }
+    }
+    @MainActor func saveTestEvidence() async {
+        guard testing, web != nil else { return }
+        let script = """
+        JSON.stringify({result:window.__desktopTestResult,diagnostics:window.__desktopTestDiagnostics,errors:window.__workLogErrors,url:location.href,readyState:document.readyState,visibility:document.visibilityState,focused:document.hasFocus(),userAgent:navigator.userAgent,viewport:{width:innerWidth,height:innerHeight},openDialogs:[...document.querySelectorAll('dialog[open]')].map(e=>e.outerHTML),taskForm:document.querySelector('#task-form')?.outerHTML})
+        """
+        if let value = try? await web.evaluateJavaScript(script), let json = value as? String {
+            try? json.write(to: dataURL.appendingPathComponent("smoke-dom-diagnostics.json"), atomically: true, encoding: .utf8)
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let configuration = WKSnapshotConfiguration(); configuration.afterScreenUpdates = true
+            web.takeSnapshot(with: configuration) { image, error in
+                if let tiff = image?.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff), let png = bitmap.representation(using: .png, properties: [:]) {
+                    try? png.write(to: self.dataURL.appendingPathComponent("smoke-native.png"))
+                } else if let error = error { self.trace("native: screenshot failed \(error)") }
+                continuation.resume()
+            }
+        }
+    }
     @MainActor func smoke() async {
         do {
             try await waitScript("window.__workLogReady === true && !!document.querySelector('#record-form')")
@@ -285,8 +338,9 @@ final class JournalApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             try await waitScript("!!window.__desktopTestDone")
             let result = try await web.evaluateJavaScript("JSON.stringify(window.__desktopTestResult)") as? String ?? "{}"
             try result.write(to: dataURL.appendingPathComponent("smoke-result.json"), atomically: true, encoding: .utf8)
+            await saveTestEvidence()
             NSApp.terminate(nil)
-        } catch { failStartup(error) }
+        } catch { await saveTestEvidence(); failStartup(error) }
     }
 }
 
