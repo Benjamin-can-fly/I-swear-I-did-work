@@ -6,6 +6,10 @@ import {localDate,validDate,addDays,parseDate} from '../lib/dates.js';
 export class DeadlineControls {
  constructor(editor){
   this.editor=editor;this.form=editor.form;
+  // The visible segments own deadline editing and validation. These fields
+  // only serialize their complete values; native date/time widgets can keep
+  // stale invalid state in WKWebView even after their hidden value is cleared.
+  for(const name of ['due','dueTime'])this.form.elements[name].type='hidden';
   const meta=this.form.querySelector('.composer-meta');meta.classList.add('task-deadline');
   this.button=meta.querySelector('.apply-time');
   this.button.innerHTML='<span class="deadline-check" aria-hidden="true">✓</span><span>'+tr('截止日期')+'</span>';

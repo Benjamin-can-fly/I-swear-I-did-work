@@ -57,7 +57,14 @@ try{
  const saved=(await get()).data.tasks.find(task=>task.title==='核对截止日期');assert.ok(saved);assert.equal(saved.dueTime,'16:32');
  await page.locator(`#tasks [data-task="${saved.id}"] [data-entry-menu]`).click();await page.locator('#entry-menu button').filter({hasText:/^修改$/}).click();
  await page.waitForFunction(()=>document.querySelector('#task-form .composer-title').textContent.includes('编辑'));
+ const mirrors=await page.evaluate(()=>{
+  const form=document.querySelector('#task-form'),fields=new FormData(form);
+  return {fields:['due','dueTime'].map(name=>({name,type:form.elements[name].type,willValidate:form.elements[name].willValidate,value:form.elements[name].value,serialized:fields.get(name)})),formNoValidate:form.noValidate,buttonNoValidate:form.querySelector('[type=submit]').formNoValidate,startedAtWillValidate:form.elements.startedAt.willValidate,recordTimeType:document.querySelector('#record-form').elements.time.getAttribute('type')};
+ });
+ assert.deepEqual(mirrors.fields,[{name:'due',type:'hidden',willValidate:false,value:saved.due,serialized:saved.due},{name:'dueTime',type:'hidden',willValidate:false,value:'16:32',serialized:'16:32'}]);
+ assert.equal(mirrors.formNoValidate,false);assert.equal(mirrors.buttonNoValidate,false);assert.equal(mirrors.startedAtWillValidate,true);assert.equal(mirrors.recordTimeType,'time');
  await page.locator('[name=deadlineMinute]').fill('');assert.equal(await page.locator('[name=dueTime]').inputValue(),'');
+ assert.equal(await page.evaluate(()=>new FormData(document.querySelector('#task-form')).get('dueTime')),'');
  const before=(await get()).revision;
  await page.locator('#new-task').click();
  await page.waitForFunction(()=>document.querySelector('#toast span').textContent.includes('补上日期和时间')||window.__validationEvents.some(event=>event.type==='invalid'));
@@ -68,7 +75,7 @@ try{
  const whileUpdating=await state(page);assert.equal(whileUpdating.disabled,true);assert.equal(whileUpdating.inert,true);assert.equal(whileUpdating.busy,'true');assert.equal(whileUpdating.title,'编辑待办');
  await page.waitForFunction(()=>document.querySelector('#task-input').value==='');await idle(page);
  assert.equal((await get()).data.tasks.find(task=>task.id===saved.id).dueTime,'17:05');
- results.push({scenario:'visible button with delayed save response rejects partial deadline and resets only after completion',result:{success:true},whileCreating,rejected,whileUpdating,finished:await state(page)});await context.close();
+ results.push({scenario:'deadline mirrors serialize without native validation; visible controls still reject partial input and save repaired minutes',result:{success:true},mirrors,whileCreating,rejected,whileUpdating,finished:await state(page)});await context.close();
  console.log(JSON.stringify({scope:'isolated headless WebKit, mocked native bridge acknowledgement only',results},null,2));
  assert.ok(results.every(result=>result.result.success),'Desktop smoke must pass in both motion preferences');
  assert.ok(results.every(result=>(result.state||result.finished).errors.length===0),'No uncaught browser errors');

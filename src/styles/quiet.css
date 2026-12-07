@@ -265,6 +265,14 @@ select,.range-select,.secondary,.batch-bar button,.urgency-summary button{border
 .capture-line[data-folding=closed]>summary::before{transform:translateY(-1px) rotate(-45deg)}
 .capture-line>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){.capture-line>summary::before{transition:none}}
+
+/* WKWebView draws native select bevels even over a custom dark background. */
+[data-desktop=mac] select:not([multiple]){-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%)!important;background-position:calc(100% - 14px) 50%,calc(100% - 10px) 50%!important;background-size:4px 4px,4px 4px!important;background-repeat:no-repeat!important;padding-inline-end:28px;box-shadow:none}
+/* Cocoa date fields do not consistently expose the editable shadow text to CSS.
+   Keep their native empty/partial-date hint, rather than draw a second hint on it. */
+[data-desktop=mac] .date-empty>.date-empty-hint{display:none}
+[data-desktop=mac] .date-empty>input::-webkit-datetime-edit{color:inherit}
+[data-desktop=mac] .date-empty>input{color:var(--ink);-webkit-text-fill-color:currentColor}
 .capture-line-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0}.capture-line-fields label{display:inline-flex;align-items:center;gap:6px}
 .capture-line-fields :is(input,select){max-width:100%;min-width:0;padding:5px 8px;border:1px solid var(--quiet-line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
 .capture-line-fields input[data-field=text]{flex:1 1 180px}
