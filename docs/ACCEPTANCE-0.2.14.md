@@ -14,6 +14,8 @@ This audit uses synthetic records and separate temporary data directories. It do
 
 ## Native and release verification
 
+Release workflow [47819718904](https://github.com/Benjamin-can-fly/I-swear-I-did-work/actions/runs/47819718904) passed on source commit 28dc0bfbd030f192d0836345d13a67ca7992c5f0. Windows, native Apple-silicon macOS and native Intel macOS checks all passed, including the Mac packaged-app smoke checks. [Release v0.2.14](https://github.com/Benjamin-can-fly/I-swear-I-did-work/releases/tag/v0.2.14) contains the Windows installer, both Mac PKG/DMG pairs, checksums and the updated four-page guide. The local Windows installation was updated without launching the app; 95 installed files matched staging and the personal journal hash was unchanged. These results cover the tested paths, not a guarantee of zero defects.
+
 Native Windows checks on the final 0.2.14 staging build passed in standalone and reused-server modes: saving, exact deadline editing/rejection, generated PDF, icon/preferences, data location and shutdown. An earlier 0.2.13 run failed to produce a shared-mode result; its repeat and the final build both passed. This does not prove that startup is always reliable. The final 0.2.14 installer was built from the same source and passed the runtime privacy scan.
 
 In the final two Windows test runs the first frame appeared at 1.847 s and 1.339 s; readiness was recorded at 7.955 s and 5.449 s. These isolated test profiles do not establish fully interactive startup within two seconds.
