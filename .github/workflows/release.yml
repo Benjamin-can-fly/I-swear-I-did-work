@@ -49,7 +49,7 @@ jobs:
             echo 'An existing release will not be overwritten.' >&2
             exit 1
           fi
-          cp ../docs/RELEASE-0.2.13.md ../release-notes.md
+          cp "../docs/RELEASE-$VERSION.md" ../release-notes.md
           if [ "$VERIFIED" != "true" ]; then
             printf '\n本次按要求跳过功能与原生应用测试。此前 Mac 日期校验检查未通过，不能将本包描述为通过 Mac 原生验收。编译、签名完整性、发布数据与文件校验仍执行。\n' >> ../release-notes.md
           fi

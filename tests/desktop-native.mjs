@@ -35,6 +35,10 @@ for(const reuse of [false,true]){
   const evidence=path.join(root,'artifacts',`native-${version}-${reuse?'shared':'standalone'}`);await mkdir(evidence,{recursive:true});
   for(const name of ['smoke-result.json','desktop.png','report.pdf','startup.json'])await copyFile(path.join(temp,name),path.join(evidence,name));
   console.log(`PASS native ${version} ${reuse?'shared backend':'standalone'}: save, PDF, data location and shutdown`);
+ }catch(error){
+  const evidence=path.join(root,'artifacts',`native-${version}-${reuse?'shared':'standalone'}-failure`);await mkdir(evidence,{recursive:true});
+  for(const name of ['smoke-result.json','smoke-error.txt','startup.json','deadline-validation.json'])try{await copyFile(path.join(temp,name),path.join(evidence,name));}catch{}
+  throw error;
  }finally{
   if(app?.exitCode===null)app.kill();if(backend?.exitCode===null)backend.kill();await delay(700);
   if(path.dirname(temp)!==path.resolve(os.tmpdir())||!path.basename(temp).startsWith('journal-native-'))throw Error('Unsafe temporary path');

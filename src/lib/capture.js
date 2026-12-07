@@ -144,6 +144,11 @@ export function applyCapture(data,rows,raw,{at=new Date().toISOString(),attachme
  for(const [rowIndex,r] of rows.entries()){
   if(!r.text.trim()||!['record','task','complete','plan'].includes(r.kind))throw Error(tr('请先选择这条内容的去向'));
   if(r.date&&!validDate(r.date))throw Error(tr('请检查日期'));
+  if(r.kind==='task'||r.kind==='record'){
+   if(r.time&&(!r.date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.time)))throw Error(tr('请填写日期和时间（精确到分钟），或关闭“应用”'));
+   if(r.scheduledTime&&(!r.scheduledDate||!/^([01]\d|2[0-3]):[0-5]\d$/.test(r.scheduledTime)))throw Error(tr('请检查日期'));
+   if(r.when==='due'&&r.scheduledDate&&r.date&&(r.scheduledDate>r.date||r.scheduledDate===r.date&&r.scheduledTime&&r.time&&r.scheduledTime>r.time))throw Error(tr('开始时间不能晚于截止时间'));
+  }
   if(r.kind==='complete'){
    const i=next.tasks.findIndex(t=>t.id===r.target),t=next.tasks[i];if(!t||!['next','today'].includes(t.status)||!r.candidates.some(c=>c.id===t.id&&c.title===t.title)||seen.has(t.id))throw Error(tr('待办已变化，请重新选择'));
    assertTaskReady(t,next.tasks);seen.add(t.id);next.tasks[i]={...setTaskStatus(t,'done',at),captureRaw:raw,completionNote:r.text,attachments:[...(t.attachments||[]),...attachments.filter(a=>!(t.attachments||[]).some(o=>o.id===a.id))]};syncTaskRecord(next,next.tasks[i]);continue;

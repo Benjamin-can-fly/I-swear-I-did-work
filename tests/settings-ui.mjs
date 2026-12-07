@@ -40,7 +40,7 @@ try{
   assert.equal(await p.locator(`[data-record="${saved.id}"] .record-details b`).count(),0);
   await p.locator('#calendar-open').click();await p.screenshot({path:`artifacts/settings/${name}-calendar-dark.png`});await p.locator('#date-picker [data-close]').click();
   await nav(p,'tasks');await p.locator('#task-input').fill('Remember to read ten pages');await p.locator('#task-form .expand-fields').click();await p.locator('#task-form [name=autoSyncRecord]').check();await p.locator('#new-task').click();await p.waitForFunction(()=>document.querySelector('#task-input').value==='');
-  const task=(await load()).tasks.at(-1);await p.locator(`#tasks-page [data-toggle-task="${task.id}"]`).first().click();await p.waitForFunction(()=>Number(document.querySelector('#done-count').textContent)>0);
+  const task=(await load()).tasks.at(-1);await p.locator(`#tasks-page [data-toggle-task="${task.id}"]`).first().dblclick();await p.waitForFunction(()=>Number(document.querySelector('#done-count').textContent)>0);
   assert.ok((await load()).records.some(r=>r.sourceTaskId===task.id));
   await p.locator('[data-task-filter=done]').click();await p.locator(`#tasks [data-entry-id="${task.id}"]`).click();await p.getByRole('menuitem',{name:'Back to pending'}).click();await p.locator(`#tasks [data-entry-id="${task.id}"]`).waitFor({state:'detached'});
   assert.ok(!(await load()).records.some(r=>r.sourceTaskId===task.id));

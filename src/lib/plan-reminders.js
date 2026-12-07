@@ -40,7 +40,7 @@ export function planReminderQueue(data,now=new Date(),previouslyReminded=new Set
   const automaticEligible=!t.routineId||plan?.active;
   if(automaticEligible&&['next','today'].includes(t.status)&&validDate(deadlineDate)&&!(t.scheduleOnly&&t.scheduling==='times'&&!t.due)){
    const deadline=new Date(deadlineValue(t));
-   if(deadline.getTime()>ms)include({id:t.id+':deadline-hour:'+deadline.getTime(),title:tr('1 小时内截止')+' · '+t.title,status:t.status,remind:true,routineDate:deadlineDate,scheduledTime:t.dueTime||'23:59',scheduledAt:deadline.toISOString(),visibleFrom:new Date(deadline.getTime()-3600000).toISOString()});
+   if(deadline.getTime()>ms)include({id:t.id+':deadline-hour:'+deadline.getTime(),title:tr('1 小时内截止')+' · '+t.title,status:t.status,remind:true,weekdaysOnly:t.weekdaysOnly,routineDate:deadlineDate,scheduledTime:t.dueTime||'23:59',scheduledAt:deadline.toISOString(),visibleFrom:new Date(deadline.getTime()-3600000).toISOString()});
   }
   if(t.routineId){const p=plans.get(t.routineId);if(p)include(t,p);continue;}
   if(t.remind!==true||!['next','today'].includes(t.status))continue;

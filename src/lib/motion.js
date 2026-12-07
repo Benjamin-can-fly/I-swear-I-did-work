@@ -1,21 +1,25 @@
 import {resizeTextareas} from './autosize.js';
 import {refreshDateHints} from './date-hints.js';
 import {taskCheck} from '../components/tasks.js';
-const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+const reduced=()=>motionPreference.matches;
+const timing={press:80,feedback:140,content:160,panel:180},ease='cubic-bezier(.2,.8,.2,1)';
+const managedAnimations=new WeakSet();
 const running=new WeakMap(),folds=new WeakMap();
 const interactive='button,summary,a[href],input,select,textarea,[role="button"],.file-button';
 const selectors=[['new-today','[data-new-today]'],['organize','#organize'],['summary','#generate-summary'],['complete','.task-check'],['chart','[data-chart-date]'],['nav','.nav-item,.brand'],['create','#new-task'],['save','button[type=submit],[data-suggest]'],['close','[data-close],.cancel-edit,.attachment-remove,.clear-composer'],['danger','.danger'],['date-arrow','[data-shift],[data-task-shift],[data-history-shift],[data-inline-date-shift],[data-calendar-shift],[data-data-offset]'],['date','[data-calendar],#go-today,#calendar-open'],['segment','[data-view],[data-task-view],[data-history-layout],[data-task-filter],[data-stat-days],[data-data-tab],[data-calendar-mode],[data-calendar-unit],[data-calendar-layout]'],['fold','summary'],['checkbox','input[type=checkbox]'],['select','select'],['field','input,textarea'],['download','#export-json,#export-md'],['upload','.file-button'],['edit','[data-edit-record],[data-edit-task]'],['link','[data-link-record],.recap-entry,.next-task'],['secondary','.secondary'],['text','.text-button,button,a']];
 const classify=el=>el.id==='export-report-pdf'?'save':el.hasAttribute('data-report-close')?'close':el.matches('button,input')&&el.form&&el.type==='submit'?'save':selectors.find(([,s])=>el.matches(s))?.[0]||'text';
 const target=e=>{const el=e.target.closest(interactive)||e.target.closest('label')?.querySelector('input,select,textarea');return el?.closest('.file-button')||el;};
-function play(el,frames,duration=180,options={}){
- if(!el||reduced())return null;
- running.get(el)?.cancel();const a=el.animate(frames,{duration,easing:'cubic-bezier(.22,1,.36,1)',...options});running.set(el,a);return a;
+function play(el,frames,duration=timing.content,options={}){
+ if(!el)return null;
+ running.get(el)?.cancel();if(reduced())return null;
+ const a=el.animate(frames,{duration,easing:ease,...options});running.set(el,a);managedAnimations.add(a);return a;
 }
 const finished=a=>a?.finished.catch(()=>{});
 const jelly=new WeakMap();
 const pressed='translateY(1px) scale(.98)',resting='translateY(0) scale(1)';
 function jellyPress(el){
- const animation=play(el,[{transform:getComputedStyle(el).transform},{transform:pressed}],80,{fill:'forwards',easing:'ease-out'});
+ const animation=play(el,[{transform:getComputedStyle(el).transform},{transform:pressed}],timing.press,{fill:'forwards'});
  jelly.set(el,{animation,phase:'press'});
 }
 export function jellyRelease(el){
@@ -24,7 +28,7 @@ export function jellyRelease(el){
  const frames=[{transform:getComputedStyle(el).transform}];
  if(current?.phase!=='press')frames.push({transform:pressed,offset:.25});
  frames.push({transform:resting});
- const animation=play(el,frames,160,{easing:'ease-out'});
+ const animation=play(el,frames,timing.feedback);
  void scatterIcon(el);
  jelly.set(el,{animation,phase:'release'});return animation;
 }
@@ -56,9 +60,9 @@ function activate(el,kind,previous){
  el.dataset.lastMotion=kind;
  switch(kind){
   case 'close':play(el.querySelector('svg')||el,[{transform:'rotate(0)'},{transform:'rotate(-4deg)',offset:.35},{transform:'rotate(0)'}],160);break;
-  case 'segment':{const slider=glider(el.closest('.segmented'));if(slider&&previous){const now=el.getBoundingClientRect();play(slider,[{transform:`translateX(${previous.left-now.left}px) scaleX(${previous.width/now.width})`},{transform:'translateX(0) scaleX(1)'}],180);}break;}
+  case 'segment':{const slider=glider(el.closest('.segmented'));if(slider&&previous){const now=el.getBoundingClientRect();play(slider,[{transform:`translate(${previous.left-now.left}px,${previous.top-now.top}px)`,width:previous.width+'px',height:previous.height+'px'},{transform:'translate(0,0)',width:now.width+'px',height:now.height+'px'}],timing.content);}break;}
   case 'date-arrow':{const n=Number(el.dataset.shift||el.dataset.taskShift||el.dataset.historyShift||el.dataset.inlineDateShift||el.dataset.calendarShift||1);play(el,[{transform:'translateX(0)'},{transform:`translateX(${n<0?-1:1}px)`,offset:.35},{transform:'translateX(0)'}],160);break;}
-  case 'chart':{const svg=el.closest('svg'),point=svg?.querySelector(`circle[data-date="${el.dataset.chartDate}"]`);play(point,[{transform:'scale(.55)',opacity:.5},{transform:'scale(1.35)',opacity:1,offset:.55},{transform:'scale(1)'}],340);play(document.querySelector('.chart-readout'),[{opacity:.35},{opacity:1}],220);break;}
+  case 'chart':{const svg=el.closest('svg'),point=svg?.querySelector(`circle[data-date="${el.dataset.chartDate}"]`);play(point,[{transform:'scale(.9)',opacity:.65},{transform:'scale(1)',opacity:1}],timing.content);play(document.querySelector('.chart-readout'),[{opacity:.65},{opacity:1}],timing.content);break;}
   case 'create':jellyRelease(el);play(el.querySelector('.add-glyph'),[{transform:'rotate(0)'},{transform:'rotate(5deg)',offset:.35},{transform:'rotate(0)'}],160);break;
   case 'organize':jellyRelease(el);if(el.dataset.state!=='working')play(el.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(5deg)',offset:.35},{transform:'rotate(0)'}],160);break;
   case 'summary':jellyRelease(el);break;
@@ -78,18 +82,21 @@ function activate(el,kind,previous){
 async function fold(summary){
  const details=summary.parentElement,old=folds.get(details),open=!(old?.open??details.open),start=details.getBoundingClientRect().height;
  old?.animation?.cancel();
- if(reduced()){details.open=open;return;}
- details.open=true;const end=open?details.scrollHeight:summary.getBoundingClientRect().height;
- details.style.overflow='hidden';details.dataset.folding=open?'open':'closed';
- const animation=play(details,[{height:start+'px'},{height:end+'px'}],280);const state={animation,open};folds.set(details,state);await finished(animation);
+ const restore=old?.restore??{overflow:details.style.overflow,boxSizing:details.style.boxSizing};
+ if(reduced()){folds.delete(details);details.open=open;Object.assign(details.style,restore);delete details.dataset.folding;return;}
+ // Measure both native states, including borders and open-only padding. Never scale the text.
+ details.style.boxSizing='border-box';details.open=open;const end=details.getBoundingClientRect().height;
+ details.open=true;details.style.overflow='hidden';details.dataset.folding=open?'open':'closed';
+ const animation=play(details,[{height:start+'px'},{height:end+'px'}],timing.panel);const state={animation,open,restore};folds.set(details,state);await finished(animation);
  if(folds.get(details)!==state)return;
- details.open=open;details.style.overflow='';delete details.dataset.folding;folds.delete(details);
+ details.open=open;Object.assign(details.style,restore);delete details.dataset.folding;folds.delete(details);
 }
 function navGlider(){const nav=document.querySelector('.sidebar nav'),active=nav?.querySelector('.nav-item.active'),slider=nav?.querySelector('.nav-indicator');if(active&&slider)Object.assign(slider.style,{transform:`translate(${active.offsetLeft}px,${active.offsetTop}px)`,width:active.offsetWidth+'px',height:active.offsetHeight+'px'});}
 export function refreshMotion(){refreshDateHints();document.querySelectorAll(interactive).forEach(el=>el.dataset.motion=classify(el));document.querySelectorAll('.segmented').forEach(glider);navGlider();resizeTextareas();}
 export function installMotion(){
  refreshMotion();
- document.addEventListener('pointerdown',e=>{const el=target(e);if(!el||el.disabled)return;if(['organize','save','create','summary'].includes(classify(el))){if(e.button===0)try{el.setPointerCapture(e.pointerId);}catch{}jellyPress(el);}});
+ motionPreference.addEventListener('change',()=>{if(reduced())document.getAnimations().forEach(animation=>{if(managedAnimations.has(animation))animation.cancel();});});
+ document.addEventListener('pointerdown',e=>{const el=target(e);if(!el||el.disabled||e.button!==0)return;if(['organize','save','create','summary'].includes(classify(el))){try{el.setPointerCapture(e.pointerId);}catch{}jellyPress(el);}});
  const release=e=>{const el=target(e);if(el&&['organize','save','create','summary'].includes(classify(el)))jellyRelease(el);};
  document.addEventListener('pointerup',release);document.addEventListener('pointercancel',release);
  document.addEventListener('pointerout',e=>{const el=target(e);if(e.buttons&&el&&!el.contains(e.relatedTarget))release(e);});
@@ -111,23 +118,24 @@ export function transitionPage(update,direction=1){
  document.documentElement.dataset.pageDirection=direction<0?'back':'forward';
  currentTransition=document.startViewTransition(()=>{if(version===transitionVersion)update();});currentTransition.ready.catch(()=>{});currentTransition.finished.catch(()=>{});
 }
-export function pageTransition(el,direction=1){pageAnimation?.cancel();pageAnimation=play(el,[{opacity:0,transform:`translateX(${direction*24}px)`},{opacity:1,transform:'translateX(0)'}],320);}
+export function pageTransition(el,direction=1){pageAnimation?.cancel();pageAnimation=play(el,[{opacity:0,transform:`translateX(${direction*8}px)`},{opacity:1,transform:'translateX(0)'}],timing.panel);}
+const closing=new WeakMap();
 export function openDialog(dialog){
+ closing.delete(dialog);dialog.dataset.motionDialog='';
  dialog.showModal();refreshMotion();
- const mode=dialog.dataset.mode||'calendar';
- if(mode==='create'||mode==='edit'){
-  const frame=(transform,offset,opacity=1)=>({transform,offset,opacity,easing:'cubic-bezier(.25,.55,.3,1)'});
-  play(dialog,[frame('translateY(26px) scale(.91,.86)',0,0),frame('translateY(-5px) scale(1.025,1.045)',.36),frame('translateY(2px) scale(.99,.976)',.61),frame('translateY(-1px) scale(1.004,1.01)',.81),frame('translateY(0) scale(1,1)',1)],560,{easing:'linear'});
- }else play(dialog,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],240);
+ play(dialog,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],timing.panel);
 }
-const closing=new WeakSet();
-export async function closeDialog(dialog){if(closing.has(dialog))return;closing.add(dialog);try{await finished(play(dialog,[{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(8px)'}],170));dialog.close();}finally{closing.delete(dialog);}}
-export function listTransition(el,kind='fade',direction=1){return play(el,kind==='date'?[{opacity:.2,transform:`translateX(${direction*18}px)`},{opacity:1,transform:'translateX(0)'}]:[{opacity:.35},{opacity:1}],220);}
+export async function closeDialog(dialog){
+ if(closing.has(dialog)||!dialog.open)return;const state={};closing.set(dialog,state);
+ try{const style=getComputedStyle(dialog);await finished(play(dialog,[{opacity:style.opacity,transform:style.transform},{opacity:0,transform:'translateY(4px)'}],timing.feedback));if(closing.get(dialog)===state)dialog.close();}
+ finally{if(closing.get(dialog)===state)closing.delete(dialog);}
+}
+export function listTransition(el,kind='fade',direction=1){return play(el,kind==='date'?[{opacity:.6,transform:`translateX(${direction*6}px)`},{opacity:1,transform:'translateX(0)'}]:[{opacity:.6},{opacity:1}],timing.content);}
 
 export function beginProcessing(button,label){
  const caption=button.querySelector('.action-label'),old=caption.textContent,start=performance.now();jellyRelease(button);button.disabled=true;button.dataset.state='working';button.setAttribute('aria-busy','true');caption.textContent=label;
  return async(success=true)=>{
-  if(success&&!reduced()){await waitForJelly(button);await new Promise(r=>setTimeout(r,Math.max(0,320-(performance.now()-start))));button.dataset.state='success';caption.textContent='已完成';await new Promise(r=>setTimeout(r,160));}
+  if(success&&!reduced()){await waitForJelly(button);await new Promise(r=>setTimeout(r,Math.max(0,timing.content-(performance.now()-start))));button.dataset.state='success';caption.textContent='已完成';await new Promise(r=>setTimeout(r,120));}
   delete button.dataset.state;button.removeAttribute('aria-busy');button.disabled=false;caption.textContent=old;
  };
 }
@@ -148,4 +156,4 @@ export async function newTaskFeedback(button){
  play(button,[{transform:'scale(1)'},{transform:'scale(.98)',offset:.3},{transform:'scale(1)'}],160);
  await finished(play(button.querySelector('svg'),[{transform:'rotate(0)'},{transform:'rotate(-4deg)',offset:.3},{transform:'rotate(0)'}],160));
 }
-export function composerEntrance(form){return play(form,[{opacity:.65,transform:'translateY(8px) scale(.99)'},{opacity:1,transform:'translateY(-1px) scale(1.003)',offset:.7},{opacity:1,transform:'translateY(0) scale(1)'}],230);}
+export function composerEntrance(form){return play(form,[{opacity:.65,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],timing.content);}

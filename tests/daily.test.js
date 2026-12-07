@@ -181,3 +181,38 @@ test('deleting a plan wins over an unchanged stale window; a stale edit cannot s
  const edited=structuredClone(base);edited.tasks[0].title='stale change';
  assert.throws(()=>mergeDataChanges(base,edited,removed),DataConflict);
 });
+
+test('deleting timed weekly/monthly plans retains past missed occurrences within the current period',()=>{
+ for(const [frequency,slots] of [
+  ['weekly',[{id:'past',day:'0',time:'08:00'},{id:'current',day:'3',time:'08:00'},{id:'future',day:'4',time:'08:00'}]],
+  ['monthly',[{id:'past',day:'12',time:'08:00'},{id:'current',day:'15',time:'08:00'},{id:'future',day:'16',time:'08:00'}]]
+ ]){
+  const data=saveDailyPlan({version:1,tasks:[],records:[]},modern(frequency,{scheduling:'times',slots}),day,at);
+  const past=data.tasks.find(t=>t.occurrenceKey==='past');assert.ok(past);
+  const change=deletePlan(data,plan.id,day);
+  assert.deepEqual(change.data.tasks,[past]);
+  assert.equal(change.data.routines.length,0);
+  assert.equal(materializeDaily(change.data,'2026-11-16',at).tasks.length,1);
+  const restored=restoreDeleted(change.data,change.removed);validateData(restored);
+  assert.deepEqual(restored.tasks.map(t=>t.id).sort(),data.tasks.map(t=>t.id).sort());
+ }
+});
+
+test('editing a weekly/monthly start within its period preserves occurrence identity, completion and deletion markers',()=>{
+ for(const frequency of ['weekly','monthly']){
+  let data=saveDailyPlan({version:1,tasks:[],records:[]},modern(frequency),day,at);
+  const ids=data.tasks.map(t=>t.id),period=data.tasks[0].routinePeriod;
+  data.tasks[0]=setTaskStatus(data.tasks[0],'done',at);syncTaskRecord(data,data.tasks[0]);
+  const done=structuredClone(data.tasks[0]),record=structuredClone(data.records);
+  data=deleteEntry(data,'tasks',ids[1]).data;
+  data=saveDailyPlan(data,{...data.routines[0],startDate:'2026-10-14'},day,at);
+  assert.deepEqual(data.tasks.map(t=>t.id).sort(),[ids[0],ids[2]].sort());
+  assert.ok(data.tasks.every(t=>t.routinePeriod===period),'completed and pending quota slots remain one period');
+  assert.deepEqual(data.tasks.find(t=>t.id===ids[0]),done);assert.deepEqual(data.records,record);
+  assert.equal(materializeDaily(data,day,at),data);validateData(data);
+  data=deleteEntry(deleteEntry(data,'tasks',ids[0]).data,'tasks',ids[2]).data;
+  data=saveDailyPlan(data,{...data.routines[0],startDate:'2026-10-15'},day,at);
+  assert.equal(data.tasks.length,0,'editing the start must not revive deleted occurrences');
+  assert.equal(materializeDaily(data,day,at),data);validateData(data);
+ }
+});

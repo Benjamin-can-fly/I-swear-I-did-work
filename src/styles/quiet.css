@@ -6,7 +6,7 @@
 .today-waiting{margin-top:18px;border-top:1px solid var(--line)}
 .today-waiting>summary{cursor:pointer;padding:12px 0;font-size:12px;color:var(--muted)}
 .today-waiting>summary span{margin-left:8px}
-.followup-highlight{outline:1px solid var(--accent-line);outline-offset:4px;border-radius:9px;background:var(--accent-soft);transition:background .2s ease}
+.followup-highlight{outline:1px solid var(--accent-line);outline-offset:4px;border-radius:9px;background:var(--accent-soft);transition:background var(--motion-ui) ease}
 .is-waiting .task-check{border-style:dashed;cursor:default}
 .is-waiting .task-writing:disabled,.is-waiting .today-task-title:disabled{color:var(--muted);cursor:default}
 :root{--quiet-surface:color-mix(in srgb,var(--canvas) 95%,var(--accent,#466453));--quiet-line:color-mix(in srgb,var(--ink) 10%,var(--canvas));--radius:14px}
@@ -41,6 +41,7 @@
 .quiet-disclosure>summary::-webkit-details-marker{display:none}
 .quiet-disclosure>summary:before{content:'';width:6px;height:6px;flex:none;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .18s ease}
 .quiet-disclosure[open]>summary:before{transform:rotate(45deg)}
+.quiet-disclosure[data-folding=closed]>summary:before{transform:rotate(-45deg)}
 .quiet-disclosure>summary small{font-size:10px;margin-left:auto}
 .journal-layout{display:block}.journal-recap{margin:0 0 14px;border:0}.journal-recap>summary{padding:2px 0 12px}
 .journal-recap .review-column{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:12px 16px;background:var(--quiet-surface);border-radius:12px;margin-bottom:16px}
@@ -93,7 +94,7 @@ dialog{border:1px solid var(--quiet-line);border-radius:16px;padding:24px;backgr
 .task-deadline .apply-time[aria-checked=true]{color:var(--ink)}
 .deadline-check{display:grid;place-items:center;width:17px;height:17px;box-sizing:border-box;border:1px solid var(--line);border-radius:5px;color:transparent;font-size:11px;transition:background .16s,color .16s,transform .16s}
 [aria-checked=true]>.deadline-check{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.apply-time:active .deadline-check{transform:scale(.86)}
+.apply-time:active .deadline-check{transform:scale(.98)}
 .deadline-segments{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .task-deadline .deadline-part{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:11px}
 .deadline-part.part-hour{margin-left:8px}
@@ -242,8 +243,9 @@ select,.range-select,.secondary,.batch-bar button,.urgency-summary button{border
 .capture-results>summary::before{display:none}
 .capture-results>summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform .14s}
 .capture-results[open]>summary::after{transform:rotate(225deg)}
+.capture-results[data-folding=closed]>summary::after{transform:rotate(45deg)}
 .capture-results>summary:hover,.capture-results>summary:focus-visible{background:var(--surface);color:var(--ink)}
-.capture-results>summary:active{transform:scale(.96)}
+.capture-results>summary:active{transform:scale(.98)}
 .capture-results[open]{border-top:1px solid var(--quiet-line);padding-top:4px}
 .capture-cloud-config{max-width:100%}
 .capture-cloud-config>summary{cursor:pointer;font-size:12px}
@@ -260,6 +262,7 @@ select,.range-select,.secondary,.batch-bar button,.urgency-summary button{border
 .capture-line>summary::-webkit-details-marker{display:none}
 .capture-line>summary::before{content:"";flex:0 0 5px;height:5px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(-45deg);transition:transform .14s ease}
 .capture-line[open]>summary::before{transform:translateY(-2px) rotate(45deg)}
+.capture-line[data-folding=closed]>summary::before{transform:translateY(-1px) rotate(-45deg)}
 .capture-line>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 @media(prefers-reduced-motion:reduce){.capture-line>summary::before{transition:none}}
 .capture-line-fields{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0}.capture-line-fields label{display:inline-flex;align-items:center;gap:6px}

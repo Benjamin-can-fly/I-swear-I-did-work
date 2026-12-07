@@ -82,3 +82,12 @@ test('automatic hour-before deadlines are cancelled, rescheduled, deduplicated; 
  assert.deepEqual(build({},date('2026-11-23','09:15'),new Set([alarm.id])),[]);
  assert.equal(build({},date('2026-11-23','09:15')).length,1);
 });
+
+test('automatic deadline reminders preserve weekday restrictions across Sunday to Monday',()=>{
+ const now=date('2026-11-08','23:00'),task={id:'monday',title:'Monday work',status:'next',routineId:'work',weekdaysOnly:true,routineDate:'2026-11-09',routineEnd:'2026-11-09',due:'2026-11-09',dueTime:'00:30'};
+ const data={tasks:[task],routines:[{id:'work',active:true}]};
+ const queue=planReminderQueue(data,now);
+ assert.equal(queue.length,1);assert.equal(queue[0].at,iso('2026-11-09','00:00'));
+ assert.equal(queue[0].scheduledAt,iso('2026-11-09','00:30'));
+ assert.equal(planReminderQueue({tasks:[{...task,weekdaysOnly:false}],routines:data.routines},now)[0].at,iso('2026-11-08','23:30'));
+});

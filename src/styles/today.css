@@ -9,6 +9,9 @@
 [data-desktop=windows] main{padding-top:32px}
 [data-desktop=windows] main>.topbar{position:fixed;inset:0 0 auto 208px;z-index:80;height:32px;min-height:32px}
 [data-desktop=windows] .window-controls{margin:0;height:32px}
+[data-desktop=windows] .window-controls[popover]{position:fixed;inset:0 0 auto auto;width:max-content;max-width:100vw;margin:0;padding:0;border:0;border-radius:0;overflow:visible;box-shadow:none;background:var(--canvas,var(--surface,#fff));color:var(--ink,inherit);transform:none;animation:none;transition:none}
+[data-desktop=windows] .window-controls[popover]:not(:popover-open){display:none}
+[data-desktop=windows] .window-controls[popover]::backdrop{display:none}
 @media(max-width:1200px){[data-desktop=windows] main>.topbar{left:180px}}
 @media(max-width:1000px){[data-desktop=windows] main>.topbar{left:168px}}
 @media(max-width:700px){

@@ -27,8 +27,13 @@ export function structuredCapture(answer,raw,day){
   for(const key of ['date','scheduledDate','start','end'])if(r[key]!==undefined&&r[key]!==''&&!validDate(r[key]))throw Error('Invalid model date');
   for(const key of ['time','scheduledTime'])if(r[key]!==undefined&&r[key]!==''&&!validTime(r[key]))throw Error('Invalid model time');
   if(r.when!==undefined&&!['due','scheduled','event'].includes(r.when)||r.priority!==undefined&&!['normal','high','low'].includes(r.priority))throw Error('Invalid model metadata');
+  if(r.scheduledDate&&r.when!=='due'){
+   if(r.date&&r.date!==r.scheduledDate||r.time&&r.time!==r.scheduledTime)throw Error('Conflicting scheduled times');
+   r.date=r.scheduledDate;r.time=r.scheduledTime||r.time||'';delete r.scheduledDate;delete r.scheduledTime;
+  }
   if(r.afterIndex!==undefined&&(!Number.isInteger(r.afterIndex)||r.afterIndex< -1||r.afterIndex>=i||r.afterIndex>=0&&(r.kind!=='task'||(answer.rows[r.afterIndex].kind!=='task'||answer.rows[r.afterIndex].repeat||answer.rows[r.afterIndex].plan))))throw Error('Invalid model dependency');
   if(r.time&&!r.date||r.scheduledTime&&!r.scheduledDate)throw Error('Time requires date');
+  if(r.when==='due'&&r.date&&r.scheduledDate&&(r.scheduledDate>r.date||r.scheduledDate===r.date&&r.scheduledTime&&r.time&&r.scheduledTime>r.time))throw Error('Start is after deadline');
   const out={kind:r.kind,text:r.text.trim(),source:raw,date:r.date||'',time:r.time||'',when:r.when||(r.kind==='record'?'event':'scheduled'),guarded:r.kind==='review'||r.confidence<.7,candidates:[],target:'',confidence:r.confidence};
   for(const key of ['priority','scheduledDate','scheduledTime','remind'])if(r[key]!==undefined)out[key]=r[key];
   if(r.remind!==undefined&&typeof r.remind!=='boolean')throw Error('Invalid reminder');

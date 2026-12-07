@@ -28,7 +28,7 @@ export const warmCaptureModel=()=>captureModelStatus();
 export function stopCaptureModel(){}
 export async function inferCapture(){return {labels:[]};}
 const quote=s=>'"'+s.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('\n','\\n').replaceAll('\r','\\r')+'"';
-async function generate(config,body,signal){
+export async function requestCaptureModel(config,body,signal){
  if(signal?.aborted)throw fail('MODEL_CANCELLED','已取消整理',499);
  const domestic=config.provider==='siliconflow',via=domestic?'':await captureProxy();if(signal?.aborted)throw fail('MODEL_CANCELLED','已取消整理',499);
  return new Promise((resolve,reject)=>{
@@ -38,8 +38,12 @@ async function generate(config,body,signal){
   child.stdout.setEncoding('utf8');
   child.stdout.on('data',part=>{output+=part;if(output.length>1_000_000){child.kill();finish(fail('MODEL_INVALID_RESPONSE','整理结果过长，请分段填写'));}});child.stderr.on('data',()=>{});
   child.once('error',()=>finish(fail('MODEL_NETWORK_FAILED','无法连接模型服务，请检查网络')));
-  child.once('exit',code=>{if(done)return;let parsed;const marker=output.lastIndexOf('\nWORKLOG_STATUS:'),http=Number(output.slice(marker+16));try{parsed=JSON.parse(marker<0?output:output.slice(0,marker));}catch{return finish(fail('MODEL_NETWORK_FAILED','模型服务未返回有效结果，请稍后重试'));}if(code!==0||parsed.error){const status=http||Number(parsed.error?.code);return finish(fail(status===429?'MODEL_QUOTA':status===400||status===401||status===403?'MODEL_AUTH':'MODEL_NETWORK_FAILED',status===429?'模型额度已用完或请求太频繁，请稍后重试':status===400||status===401||status===403?'模型密钥无效或尚未开通服务，请检查密钥':'模型服务暂时不可用，请稍后重试'));}finish(null,parsed);});
-  child.stdin.on('error',()=>{});child.stdin.end('header = '+quote('Content-Type: application/json')+'\nheader = '+quote((domestic?'Authorization: Bearer ':'x-goog-api-key: ')+config.apiKey)+'\ndata-binary = '+quote(JSON.stringify(body))+'\n');
+  child.once('close',code=>{if(done)return;let parsed;const marker=output.lastIndexOf('\nWORKLOG_STATUS:'),http=marker<0?0:Number(output.slice(marker+16));
+   try{parsed=JSON.parse(marker<0?output:output.slice(0,marker));}catch{}
+   if(code!==0||http>=400||parsed?.error){const status=http>=400?http:Number(parsed?.error?.code);return finish(fail(status===429?'MODEL_QUOTA':status===400||status===401||status===403?'MODEL_AUTH':'MODEL_NETWORK_FAILED',status===429?'模型额度已用完或请求太频繁，请稍后重试':status===400||status===401||status===403?'模型密钥无效或尚未开通服务，请检查密钥':'模型服务暂时不可用，请稍后重试'));}
+   if(!parsed||typeof parsed!=='object')return finish(fail('MODEL_INVALID_RESPONSE','模型服务未返回有效结果，请稍后重试'));finish(null,parsed);
+  });
+  child.stdin.on('error',()=>{});if(signal?.aborted){abort();return;}child.stdin.end('header = '+quote('Content-Type: application/json')+'\nheader = '+quote((domestic?'Authorization: Bearer ':'x-goog-api-key: ')+config.apiKey)+'\ndata-binary = '+quote(JSON.stringify(body))+'\n');
  });
 }
 export async function parseCapture(input,signal){
@@ -48,7 +52,7 @@ export async function parseCapture(input,signal){
  const config=await configuration();if(!config.apiKey)return {rows:propose(raw,[],input.day),engine:'rules',mode:'manual',reason:'missing-key',timingMs:0};
  const start=performance.now(),system=capturePrompt+'\n'+captureContext(input.day),domestic=config.provider==='siliconflow';
  const body=domestic?{model:config.model,messages:[{role:'system',content:system},{role:'user',content:raw}],enable_thinking:false,response_format:{type:'json_object'},temperature:0,max_tokens:2048}:{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:raw}]}],generationConfig:{temperature:0,responseMimeType:'application/json',maxOutputTokens:2048,thinkingConfig:{thinkingBudget:0}}};
- const response=await generate(config,body,signal),candidate=domestic?response.choices?.[0]:response.candidates?.[0];if(candidate?.finishReason==='MAX_TOKENS'||candidate?.finish_reason==='length')throw fail('MODEL_TRUNCATED','内容较长，请分段填写');
+ const response=await requestCaptureModel(config,body,signal),candidate=domestic?response.choices?.[0]:response.candidates?.[0];if(candidate?.finishReason==='MAX_TOKENS'||candidate?.finish_reason==='length')throw fail('MODEL_TRUNCATED','内容较长，请分段填写');
  let answer;try{answer=JSON.parse((domestic?candidate?.message?.content:candidate?.content?.parts?.map(p=>p.text||'').join(''))||'');}catch{throw fail('MODEL_INVALID_RESPONSE','模型返回内容无法读取，原文已保留');}
  let result;try{result=structuredCapture(answer,raw,input.day);}catch{throw fail('MODEL_INVALID_RESPONSE','模型返回的事项字段不完整，请重试或修改原文');}
  return {...result,engine:config.engine,provider:config.provider,mode:'model',timingMs:Math.round(performance.now()-start)};

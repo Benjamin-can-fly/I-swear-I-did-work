@@ -1,4 +1,4 @@
-:root{font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:var(--tone-303a35,#303a35);background:var(--surface,#fff);font-synthesis:none;--muted:var(--tone-7d8881,#7d8881);--line:var(--tone-e7ece8,#e7ece8);--green:var(--tone-466453,#466453);--pale:var(--tone-f2f6f2,#f2f6f2);--radius:12px;--spring:cubic-bezier(.24,1.5,.45,1)}
+:root{font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:var(--tone-303a35,#303a35);background:var(--surface,#fff);font-synthesis:none;--muted:var(--tone-7d8881,#7d8881);--line:var(--tone-e7ece8,#e7ece8);--green:var(--tone-466453,#466453);--pale:var(--tone-f2f6f2,#f2f6f2);--radius:12px;--spring:cubic-bezier(.2,.8,.2,1)}
 *{box-sizing:border-box}
 body{margin:0;height:100dvh;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}

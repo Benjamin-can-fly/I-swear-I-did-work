@@ -23,11 +23,11 @@ try{
  assert.match(await today('b').textContent(),/前一步：\s*写作文/);
  assert.equal(await page.locator('[data-today-stat=pending] strong').textContent(),'1');
  assert.match(await page.locator('#today-content .urgency-summary').textContent(),/1 项/);
- await today('a').locator('.task-check').click();
+ await today('a').locator('.task-check').dblclick();
  await page.waitForFunction(()=>document.querySelector('[data-today-task="b"] .today-task-title')===document.activeElement);
  assert.equal(await today('b').locator('.task-check').isEnabled(),true);assert.match(await page.locator('#toast').textContent(),/下一步：检查作文/);
  assert.equal((await read()).tasks.find(t=>t.id==='a').status,'done');
- await page.getByRole('button',{name:'撤销',exact:true}).click();
+ await page.getByRole('button',{name:/^撤销(?:\s*·\s*\d+\s*s)?$/}).click();
  await page.waitForFunction(()=>document.querySelector('[data-today-task="b"] .task-check')?.disabled);
  assert.equal((await read()).tasks.find(t=>t.id==='a').status,'next');
  await page.reload();await today('b').waitFor();assert.equal(await today('b').locator('.task-check').isDisabled(),true);
@@ -42,7 +42,7 @@ try{
  await form.locator('.cancel-edit').click();
  await row('missing').locator('[data-entry-menu]').click();await page.getByRole('menuitem',{name:'修改',exact:true}).click();
  assert.equal(await relation.inputValue(),'deleted');assert.match(await relation.locator('option:checked').textContent(),/前一步已删除/);
- await relation.selectOption('');await page.reload();await page.locator('.sidebar [data-page=tasks]').click();await form.locator('.expand-fields').click();
+ await relation.selectOption('');await page.reload();await page.locator('.sidebar [data-page=tasks]').click();if(await form.locator('.expand-fields').getAttribute('aria-expanded')==='false')await form.locator('.expand-fields').click();
  await relation.waitFor();assert.equal(await relation.inputValue(),'','explicit detach survives draft reload instead of restoring the stale link');
  await form.locator('[type=submit]').click();await page.waitForFunction(async()=>(await(await fetch('/api/data')).json()).data.tasks.find(t=>t.id==='missing')?.afterTaskId==='');
  assert.equal(await row('missing').locator('.task-check').isEnabled(),true);assert.equal(await relation.isVisible(),false,'new capture stays compact');

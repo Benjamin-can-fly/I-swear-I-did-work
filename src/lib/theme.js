@@ -24,6 +24,27 @@ function apply(color){
 }
 let nativeThemeRevision=0;
 function nativeTheme(){if(!window.chrome?.webview)return;const revision=++nativeThemeRevision,canvas=document.createElement('canvas');canvas.width=canvas.height=256;const img=new Image(),color=accent;img.onload=()=>{if(revision!==nativeThemeRevision)return;canvas.getContext('2d').drawImage(img,0,0,256,256);window.chrome.webview.postMessage({type:'set-theme',color,png:canvas.toDataURL('image/png').split(',')[1]});};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(logoSVG(accent));}
+function keepWindowControlsAvailable(bar,controls){
+ const openDialogs=[];let current=null;
+ const sync=records=>{
+  // Native modal dialogs make everything outside them inert. Follow modal order,
+  // retaining the same controls and handlers instead of creating duplicate buttons.
+  for(const record of records||[]){if(record.attributeName==='open'&&record.target.open){const i=openDialogs.indexOf(record.target);if(i>=0)openDialogs.splice(i,1);openDialogs.push(record.target);}}
+  for(const dialog of document.querySelectorAll('dialog[open]'))if(!openDialogs.includes(dialog))openDialogs.push(dialog);
+  for(let i=openDialogs.length-1;i>=0;i--)if(!openDialogs[i].isConnected||!openDialogs[i].open)openDialogs.splice(i,1);
+  const dialog=openDialogs.at(-1)||null;if(dialog===current&&controls.isConnected)return;
+  if(controls.matches(':popover-open'))controls.hidePopover();
+  current=dialog;
+  if(dialog){
+   controls.setAttribute('popover','manual');dialog.append(controls);
+   // A popover is in the top layer, so dialog transforms and scroll clipping do
+   // not move the native window controls away from the viewport's upper edge.
+   controls.showPopover();
+  }else{controls.removeAttribute('popover');bar.append(controls);}
+ };
+ new MutationObserver(sync).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+ sync();
+}
 export function installAppearance(){
  const panel=document.querySelector('#settings-page');panel.innerHTML=tr`
  <section class="settings-section"><div class="setting-label"><h3>外观</h3><p>选一个看着舒服的。</p></div><div class="mode-options" role="group" aria-label="外观模式"><button data-mode="light" aria-pressed="false"><span class="mode-preview light-preview"><i></i><b></b><b></b></span><span>浅色模式</span></button><button data-mode="dark" aria-pressed="false"><span class="mode-preview dark-preview"><i></i><b></b><b></b></span><span>深色模式</span></button></div></section>
@@ -43,8 +64,9 @@ export function installAppearance(){
   if(platform==='windows'){
    const bar=document.querySelector('.topbar'),controls=document.createElement('div');controls.className='window-controls';controls.innerHTML=tr('<button data-window="minimize" aria-label="最小化">−</button><button data-window="maximize" aria-label="最大化或还原">□</button><button data-window="close" aria-label="关闭窗口">×</button>');bar.append(controls);
    const paths={minimize:'M2 6h8',maximize:'M2 2h8v8H2z',close:'m2 2 8 8M10 2l-8 8'};
-   controls.querySelectorAll('button').forEach(b=>b.innerHTML=`<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="${paths[b.dataset.window]}"/></svg>`);
+   controls.querySelectorAll('button').forEach(b=>{b.type='button';b.innerHTML=`<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true"><path d="${paths[b.dataset.window]}"/></svg>`;});
    controls.addEventListener('click',e=>{const b=e.target.closest('[data-window]');if(b)window.chrome.webview.postMessage({type:'window',action:b.dataset.window});});
+   keepWindowControlsAvailable(bar,controls);
    bar.addEventListener('pointerdown',e=>{if(e.button===0&&!e.target.closest('button,input,select'))window.chrome.webview.postMessage({type:'window',action:'drag'});});
   }
  }

@@ -12,6 +12,7 @@ const option=(value,label,current)=>'<option value="'+esc(value)+'" '+(String(va
 const defaultPlan=(start=localDate())=>({repeatFrequency:'daily',scheduling:'count',weekdaysOnly:false,targetCount:1,slots:[],leadMinutes:0,remind:false,startDate:start,endDate:''});
 const slot=(p)=>({id:crypto.randomUUID().slice(0,8),day:p.repeatFrequency==='monthly'?'1':'0',time:''});
 const clockPattern=/^([01]\d|2[0-3]):[0-5]\d$/;
+const draftVersion=7;
 let modelStatusCache=null,modelStatusAt=0,modelStatusPending=false;
 async function modelStatus(force=false){
  if(!modelStatusCache||!modelStatusPending&&(force||Date.now()-modelStatusAt>2000)){
@@ -102,7 +103,7 @@ export class CaptureEditor{
   clearTimeout(this.timer);this.abort?.abort();this.revision++;this.raw=null;this.pending=null;this.rows=[];this.touched=false;this.modelError=false;this.modelReview=false;this.modelEngine='';this.modelRetained=0;this.box.replaceChildren();this.modelState.replaceChildren();delete this.modelState.dataset.state;
   if(!this.active||this.composing)return;this.timer=setTimeout(()=>{if(!this.editor.saving)this.prepare();},900);
  }
- remember(){try{localStorage.setItem(this.key,JSON.stringify({version:6,provider:this.status?.provider||'',captureMode:this.captureMode||'model',raw:this.raw,day:this.day,fileKey:this.fileKey,rows:this.rows,modelEngine:this.modelEngine||'',modelReview:this.modelReview||false,modelRetained:this.modelRetained||0}));}catch{}}
+ remember(){try{localStorage.setItem(this.key,JSON.stringify({version:draftVersion,provider:this.status?.provider||'',captureMode:this.captureMode||'model',raw:this.raw,day:this.day,fileKey:this.fileKey,rows:this.rows,modelEngine:this.modelEngine||'',modelReview:this.modelReview||false,modelRetained:this.modelRetained||0}));}catch{}}
  setModelState(state){
   const text=({working:'正在整理…',ready:'',partial:'部分内容需要你核对',offline:'基础识别 · 当前离线，请核对日期和次数',unconfigured:'基础识别 · 尚未接通在线模型',restart:'基础识别 · 新版已准备好，重新打开后可配置在线模型',setup:'',error:'暂时没有整理好，原文还在',edited:'已保留你的修改'})[state]||'';
   this.modelState.dataset.state=state;this.modelState.innerHTML=`<small>${esc(state==='ready'&&this.captureMode==='model'?tr('在线模型')+' · '+(this.modelEngine||this.status?.engine||''):tr(text))}</small>${state==='error'?` <button type="button" class="text-button" data-model-retry>${tr('重试')}</button>`:''}`;
@@ -164,9 +165,22 @@ export class CaptureEditor{
     this.status=status;this.captureMode=status.mode==='manual'?'manual':'model';this.form.dataset.captureMode=this.captureMode;
     if(this.captureMode==='manual')this.rows=keyedRows(propose(raw,this.tasks(),day));
     // Only reviewed drafts or model results resume online. Old automatic rule previews do not.
-    try{const saved=JSON.parse(localStorage.getItem(this.key));if(saved?.raw===raw&&saved.day===day&&(saved.fileKey||'')===fileKey&&Array.isArray(saved.rows)){
+    try{const saved=JSON.parse(localStorage.getItem(this.key));if(saved?.raw===raw&&(saved.fileKey||'')===fileKey&&Array.isArray(saved.rows)){
      const corrected=saved.rows.some(r=>Object.values(r.corrected||{}).some(Boolean));
-     if(corrected||saved.version===6&&saved.provider===status.provider&&saved.modelEngine&&saved.modelEngine!=='rules'&&saved.captureMode!=='manual'||this.captureMode==='manual'&&saved.version===6){
+     if(corrected&&(saved.version!==draftVersion||saved.day!==day)){
+      // Rebuild old automatic fields, then carry across only explicit edits. A
+      // parser change may split or combine clauses; unmatched edits need review.
+      const fresh=keyedRows(propose(raw,this.tasks(),day)),used=new Set(),keys=new Map(),dependencies=[];
+      this.rows=fresh.map(row=>{const matches=saved.rows.map((r,i)=>({r,i})).filter(({r,i})=>!used.has(i)&&r.source===row.source);if(matches.length!==1)return row;const {r,i}=matches[0];used.add(i);keys.set(r.previewKey||'capture-'+i,row.previewKey);const restored=restoreRow(row,r,saved.version);if(r.corrected?.afterKey&&r.afterKey)dependencies.push([restored,r.afterKey]);return restored;});
+      for(const [row,key] of dependencies)row.afterKey=keys.get(key)||'unmatched-prerequisite-'+key;
+      for(const [i,row] of saved.rows.entries())if(!used.has(i)&&Object.values(row.corrected||{}).some(Boolean)){
+       const fixed=row.corrected||{},review={kind:'review',text:row.text||row.source||raw,source:row.source||raw,date:'',time:'',when:'scheduled',candidates:[],target:'',previewKey:'restored-edit-'+i,corrected:{...fixed}};
+       for(const key of ['date','time','when','period','priority','scheduledDate','scheduledTime'])if(fixed[key]&&typeof row[key]==='string')review[key]=row[key];
+       if(fixed.plan&&row.plan)review.plan=structuredClone(row.plan);this.rows.push(review);
+      }
+      this.touched=true;this.modelReview=true;this.modelEngine='rules';this.setModelState(this.captureMode==='manual'?this.manualState:'edited');this.paintRows();this.remember();return;
+     }
+     if(saved.day===day&&saved.version===draftVersion&&(corrected||saved.provider===status.provider&&saved.modelEngine&&saved.modelEngine!=='rules'&&saved.captureMode!=='manual'||this.captureMode==='manual')){
       this.rows=keyedRows(saved.rows);this.modelEngine=saved.modelEngine||'';this.modelRetained=Number(saved.modelRetained)||0;this.touched=corrected;
       this.setModelState(this.captureMode==='manual'?this.manualState:corrected?'edited':this.modelRetained?'partial':'ready');this.paintRows();return;
      }
@@ -194,11 +208,15 @@ export class CaptureEditor{
   const val=el.value;let repaint=false;
   if(f==='kind'){
    if(val.startsWith('id:')){r.kind='complete';r.target=val.slice(3);}else if(val.startsWith('plan:')){
-    const frequency=val.slice(5),previous=r.plan?.repeatFrequency;r.kind='plan';r.target='';r.plan={...defaultPlan(),...r.plan,repeatFrequency:frequency};
+    const frequency=val.slice(5),previous=r.plan?.repeatFrequency;r.kind='plan';r.target='';r.plan={...defaultPlan(r.scheduledDate||r.date||localDate()),...r.plan,repeatFrequency:frequency};
     if(previous&&previous!==frequency){r.plan.slots=r.plan.slots.map(s=>({...s,day:frequency==='monthly'?'1':'0'}));r.plan.weekdaysOnly=false;}
     r.corrected={...r.corrected,plan:true};
-   }else{r.kind=val;r.target='';if(val==='record'){r.date||=localDate();r.when='event';}if(val==='task'&&r.when==='event')r.when='scheduled';if(val==='plan')r.plan||=defaultPlan();}if(r.kind!=='task'){r.afterKey='';r.corrected={...r.corrected,afterKey:true};}
+   }else{r.kind=val;r.target='';if(val==='record'){r.date||=localDate();r.when='event';}if(val==='task'&&r.when==='event')r.when='scheduled';if(val==='plan')r.plan||=defaultPlan(r.scheduledDate||r.date||localDate());}if(r.kind!=='task'){r.afterKey='';r.corrected={...r.corrected,afterKey:true};}
+   if(r.kind!=='task'||r.when!=='due'){r.scheduledDate='';r.scheduledTime='';r.corrected={...r.corrected,scheduledDate:true,scheduledTime:true};}
    r.corrected={...r.corrected,kind:true};repaint=true;
+  }else if(f==='when'){
+   r.when=val;r.corrected={...r.corrected,when:true};
+   if(val!=='due'){r.scheduledDate='';r.scheduledTime='';r.corrected={...r.corrected,scheduledDate:true,scheduledTime:true};}repaint=true;
   }else if(f==='afterKey'){
    r.afterKey=val;r.corrected={...r.corrected,afterKey:true};
   }else if(f==='taskRemind'){
@@ -258,7 +276,7 @@ export class CaptureEditor{
   };
   const v=this.editor.values();this.box.innerHTML=this.rows.map((r,i)=>{
    const row=this.effective(r,v),attrs=f=>`data-row="${i}" data-field="${f}"`;
-   const start=r.kind==='task'&&r.scheduledDate?`<div class="capture-timing"><label>${tr('开始日期')}<input type="date" aria-label="${tr('开始日期')}" ${attrs('scheduledDate')} value="${esc(r.scheduledDate)}"></label><label>${tr('开始时间')}<input type="time" aria-label="${tr('开始时间')}" ${attrs('scheduledTime')} value="${esc(r.scheduledTime||'')}"></label></div>`:'';
+   const start=r.kind==='task'&&r.when==='due'&&(r.scheduledDate||r.scheduledTime)?`<div class="capture-timing"><label>${tr('开始日期')}<input type="date" aria-label="${tr('开始日期')}" ${attrs('scheduledDate')} value="${esc(r.scheduledDate)}"></label><label>${tr('开始时间')}<input type="time" aria-label="${tr('开始时间')}" ${attrs('scheduledTime')} value="${esc(r.scheduledTime||'')}"></label></div>`:'';
    const date=['record','task'].includes(r.kind)?`<div class="capture-timing"><label>${r.kind==='task'?`<select aria-label="${tr('日期用途')}" ${attrs('when')}>${option('scheduled',tr('安排日期'),row.when)}${option('due',tr('截止日期'),row.when)}</select>`:tr('发生日期')}<input aria-label="${tr('日期')}" type="date" ${attrs('date')} value="${esc(row.date)}"></label><label>${tr('时间')}<input aria-label="${tr('时间')}" type="time" ${attrs('time')} value="${esc(row.time)}"></label></div>`:r.kind==='plan'?this.planFields(r,i):'';
    return `<details class="capture-line" data-line="${i}" ${open.has(String(i))?'open':''}><summary><span>${esc(this.description(row))}</span>${['review','choose','complete','skip'].includes(r.kind)?'<small>'+esc(name(r.kind))+'</small>':''}</summary><div class="capture-line-fields"><input data-field="text" data-row="${i}" value="${esc(r.text)}" aria-label="${tr('事项内容')}">${options(r,i)}${start}${date}</div></details>`;
   }).join('');

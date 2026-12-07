@@ -71,6 +71,14 @@ export function saveDailyPlan(data,item,day=localDate(),at=new Date().toISOStrin
  if(previous&&repeatFrequency(previous)!==f){plan.effectiveFrom=addDays(routinePeriod(previous,day)[1],1);plan.lastGeneratedDate='';plan.generatedPeriods=[];}
  next.routines=next.routines.filter(p=>p.id!==plan.id);next.routines.push(plan);
  if(previous&&repeatFrequency(previous)===f){
+  // Changing a plan's start within a week/month changes its clipped period
+  // boundary, not the identity of work already generated in that period.
+  // Carry deletion markers too, even when every occurrence was removed.
+  for(const period of new Set([previous.lastGeneratedDate,...previous.generatedPeriods||[]].filter(Boolean))){
+   const [start,end]=routinePeriod(plan,period);if(start>end)continue;
+   plan.generatedPeriods=[...new Set([...plan.generatedPeriods,start])].sort().slice(-3);
+   plan.lastGeneratedDate=[plan.lastGeneratedDate,start].sort().at(-1);
+  }
   const periodDays=new Set(next.tasks.filter(t=>t.routineId===plan.id&&(t.routineEnd||t.routineDate)>=day).map(t=>t.routinePeriod||t.routineDate));
   for(const period of periodDays){
    const existing=next.tasks.filter(t=>t.routineId===plan.id&&(t.routinePeriod||t.routineDate)===period);
@@ -84,7 +92,7 @@ export function saveDailyPlan(data,item,day=localDate(),at=new Date().toISOStrin
     if(old&&!future(old))continue;
     if(!old&&previousKeys.has(candidate.occurrenceKey))continue;
     if(!old&&!(applyCurrent||period>day||(candidate.scheduledAt&&Date.parse(candidate.scheduledAt)>Date.parse(at))))continue;
-    next.tasks.push(old?{...candidate,id:old.id,createdAt:old.createdAt,startedAt:old.startedAt}:candidate);
+    next.tasks.push(old?{...candidate,routinePeriod:period,id:old.id,createdAt:old.createdAt,startedAt:old.startedAt}:{...candidate,routinePeriod:period});
    }
   }
  }

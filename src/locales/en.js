@@ -1,5 +1,6 @@
 // Interface copy only. Interpolated user content is never translated.
 export const en=Object.fromEntries(`
+开始时间不能晚于截止时间|The start must come before the deadline.
 今天记下的|Captured today
 基础识别 · 当前离线，请核对日期和次数|Basic parsing · offline; check dates and counts
 基础识别 · 尚未接通在线模型|Basic parsing · no online model connected

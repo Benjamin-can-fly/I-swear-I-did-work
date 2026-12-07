@@ -12,6 +12,15 @@ const port=Number(process.env.PORT||4317);
 if(process.env.PARENT_PID){const parent=Number(process.env.PARENT_PID);setInterval(()=>{try{process.kill(parent,0);}catch{if(!writing)process.exit(0);}},2000).unref();}
 let revision=0;
 let writing=false;
+async function dataSnapshot(){
+ for(;;){
+  const before=revision,data=await readData();
+  // A disk read can finish after another request commits a newer revision.
+  // Pairing that old content with the new revision would let a stale client
+  // overwrite the newer save without receiving the expected conflict.
+  if(!writing&&revision===before)return {data,revision:before};
+ }
+}
 const json=(res,code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
 async function body(req) {let s='';for await(const chunk of req){s+=chunk;if(Buffer.byteLength(s)>8_000_000)throw Error('内容过大');}return JSON.parse(s);}
 http.createServer(async(req,res)=>{
@@ -45,7 +54,7 @@ http.createServer(async(req,res)=>{
    const b=await body(req);if(!['session','today','journal','tasks','timeline','dashboard','save'].includes(b.event))throw Error('无效统计事件');
    return json(res,200,await trackUsage(b.event));
   }
-  if(url.pathname==='/api/data'&&req.method==='GET')return json(res,200,{data:await readData(),revision});
+  if(url.pathname==='/api/data'&&req.method==='GET')return json(res,200,await dataSnapshot());
   if(url.pathname==='/api/data'&&req.method==='PUT') {
    const incoming=await body(req);if(writing||incoming.revision!==revision)return json(res,409,{error:'另一窗口更新了数据。请刷新后再试，输入草稿仍保留。'});
    writing=true;try{await saveData(incoming.data);revision++;return json(res,200,{revision});}finally{writing=false;}
